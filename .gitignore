@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# PyInstaller
+dist/
+build/
+*.spec
+
+# Datos locales
+modulos/pendientes_guardados/
+modulos/cuentas_consulta.json
+modulos/config_ia.json
+app/modulos/pendientes_guardados/
+tablas_vg.json
+
+# Archivos grandes / temporales
+*.xlsx
+Captura*.png
+Captura*.jpg
+
+# IDE
+.vscode/
+*.idea/

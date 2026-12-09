@@ -1,0 +1,19 @@
+{
+  "files": {
+    "menu.py": "a29cd99930183347462a633e7e53a74ea199a1ba583acfa78c7c1e8e4cd67b20",
+    "modulos/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "modulos/admin_panel.py": "e64dcb2e668cace656458322fdccc84fd64a2dcb57196d03034f6c98543161be",
+    "modulos/archivo_digital.py": "7c931a1ea81ed51e43f7684f18ea57269e825d1df25609771e3ffe949a7c03e2",
+    "modulos/auditoria_archivos.py": "cb73dd6bc82b94280f53802211702f8b64f298c26c491441f2f8c7233b66763f",
+    "modulos/conciliacion_bancaria_2.py": "bacde483d271282f3f737dacd9bc5ca3f9cf841434066e73009ecf7d075f91e0",
+    "modulos/conciliacion_dian.py": "50b79260be40b7c483befd15d056da17931e310cb56d6fe77cb466f86b385a4c",
+    "modulos/consolidado_impuestos.py": "0a956eab746469eacf4eb6d658b0039ee14979d92a0e01c74949b857941aa85a",
+    "modulos/consulta_dian.py": "9c5efff3adf5e9a058a051ee214ec35785781391985fe6776cc69b808629b447",
+    "modulos/db.py": "60ab4ebf535747a84fbc2526f49cee67ae02751992f7b40817c4c5551ef01e63",
+    "modulos/login_window.py": "73a6f4c6457a0c3fc4a6c7c80290db430038f1f46562b4a09251a2700f261550",
+    "modulos/participacion_consorcial.py": "d5eb3c2d6dadb3a561e3fa78d6d8348b165b6b0055077461c2cadff9e0ce158e",
+    "modulos/validacion_general.py": "5d47b0a767b9aef69996d008198f9445fc27370da25358bf77261b9dd3231baf",
+    "modulos/xml_a_excel.py": "be90e64453c91a8386e8853d2d03a5a342cf832269888a5e6ecf67936371274a",
+    "splash.html": "f1612b97b3ec303f96adffa3baf6aef95958751bd8bf01ac394957b6e0eb21ff"
+  }
+}
