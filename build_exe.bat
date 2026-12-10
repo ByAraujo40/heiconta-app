@@ -23,6 +23,8 @@ pyinstaller ^
   --noconsole ^
   --name HEICONTA ^
   --icon=heiconta.ico ^
+  --add-data "splash.html;." ^
+  --add-data "LOGO HEICONTA.png;." ^
   --collect-all supabase ^
   --collect-all gotrue ^
   --collect-all postgrest ^

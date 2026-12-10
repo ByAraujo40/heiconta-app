@@ -802,8 +802,21 @@ def _mostrar_splash():
         import webview
         import threading
 
-        splash_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "splash.html")
-        if not os.path.exists(splash_path):
+        # Buscar splash.html tanto en modo script como en .exe (--onedir)
+        if getattr(sys, "frozen", False):
+            candidatos = []
+            if hasattr(sys, "_MEIPASS"):
+                candidatos.append(os.path.join(sys._MEIPASS, "splash.html"))
+            exe_dir = os.path.dirname(sys.executable)
+            candidatos += [
+                os.path.join(exe_dir, "_internal", "splash.html"),
+                os.path.join(exe_dir, "splash.html"),
+            ]
+            splash_path = next((p for p in candidatos if os.path.exists(p)), "")
+        else:
+            splash_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "splash.html")
+
+        if not splash_path or not os.path.exists(splash_path):
             return
 
         win = webview.create_window(
