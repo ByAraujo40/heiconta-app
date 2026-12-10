@@ -631,7 +631,10 @@ def verificar_sesion_activa() -> Optional[dict]:
              .gt("ultima_actividad", cutoff)
              .execute())
         if r.data:
-            otras = [s for s in r.data if s.get("session_token") != _session_token]
+            mi_maquina = socket.gethostname()
+            otras = [s for s in r.data
+                     if s.get("session_token") != _session_token
+                     and s.get("maquina", "").upper() != mi_maquina.upper()]
             return otras[0] if otras else None
         return None
     except Exception:

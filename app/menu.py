@@ -949,4 +949,13 @@ def suite():
 
 
 if __name__ == "__main__":
-    suite()
+    try:
+        suite()
+    finally:
+        # Limpiar sesión antes de salir para no dejar registro "activo" en Supabase
+        try:
+            from modulos import db as _db_exit
+            _db_exit.cerrar_sesion_db()
+        except Exception:
+            pass
+        os._exit(0)  # mata hilos de fondo de supabase/httpx que quedan vivos
