@@ -351,7 +351,6 @@ class MenuApp(tk.Tk):
         footer.pack(fill="x")
         tk.Label(footer, text="HEICONTA  ·  Suite de Automatización 2026",
                  font=("Segoe UI", 8), bg=BG, fg=TEXT_DIM).pack(side="left", padx=22, pady=8)
-        # Mostrar usuario activo
         try:
             from modulos import db as _db
             u = _db.get_usuario()
@@ -359,6 +358,13 @@ class MenuApp(tk.Tk):
                 nombre = u.get("nombre") or u.get("email", "")
                 tk.Label(footer, text=f"Usuario: {nombre}",
                          font=("Segoe UI", 8), bg=BG, fg=TEXT_DIM).pack(side="right", padx=22, pady=8)
+            # Indicador de conexión
+            conectado = _db.verificar_conexion()
+            dot   = "●"
+            color = "#1A6B3C" if conectado else "#C0392B"
+            texto = "En línea" if conectado else "Sin conexión"
+            tk.Label(footer, text=f"{dot} {texto}",
+                     font=("Segoe UI", 8), bg=BG, fg=color).pack(side="right", padx=8, pady=8)
         except Exception:
             pass
 
@@ -457,6 +463,7 @@ def suite():
     # ── Cargar permisos y filtrar módulos visibles ──────────────────────────
     from modulos import db as _db
 
+    _db.registrar_sesion()   # registrar sesión activa
     _permisos = _db.cargar_permisos()
     _programas_visibles = [p for p in _PROGRAMAS if _permisos.get(p["accion"], True)]
 
@@ -482,17 +489,19 @@ def suite():
             break  # usuario cerró el menú → salir
 
         try:
+            _db.registrar_actividad(accion)   # log de actividad
+            _db.actualizar_sesion()           # mantener sesión viva
             _ejecutar(accion)
         except Exception as _exc:
             import traceback as _tb
-            # Limpiar raíz Tk huérfana antes de mostrar el error
+            _tb_str = _tb.format_exc()
+            _db.registrar_error(accion, type(_exc).__name__, str(_exc), _tb_str)
             try:
                 if tk._default_root:
                     tk._default_root.destroy()
                     tk._default_root = None
             except Exception:
                 pass
-            # Crear una ventana temporal solo para mostrar el mensaje
             _err_root = tk.Tk()
             _err_root.withdraw()
             from tkinter import messagebox as _mb
@@ -500,7 +509,7 @@ def suite():
                 "Error al abrir módulo",
                 f"El módulo '{accion}' cerró con un error inesperado.\n\n"
                 f"{type(_exc).__name__}: {_exc}\n\n"
-                f"El menú principal se reabrirá.",
+                f"El error fue registrado. El menú principal se reabrirá.",
                 parent=_err_root,
             )
             _err_root.destroy()
