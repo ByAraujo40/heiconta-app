@@ -734,6 +734,24 @@ def guardar_config_app(clave: str, valor: str):
         raise RuntimeError(f"Error al guardar configuración: {exc}")
 
 
+def obtener_modo_mantenimiento() -> dict:
+    """Retorna {"activo": bool, "mensaje": str} desde app_config."""
+    try:
+        r = (_get_client()
+             .table("app_config")
+             .select("clave, valor")
+             .in_("clave", ["mantenimiento_activo", "mantenimiento_mensaje"])
+             .execute())
+        cfg = {row["clave"]: row["valor"] for row in (r.data or [])}
+        return {
+            "activo": cfg.get("mantenimiento_activo", "false").lower() == "true",
+            "mensaje": cfg.get("mantenimiento_mensaje",
+                               "La aplicación está en mantenimiento.\nIntenta más tarde."),
+        }
+    except Exception:
+        return {"activo": False, "mensaje": ""}
+
+
 def enviar_reset_password(email: str) -> dict:
     """Envía email de restablecimiento de contraseña al usuario."""
     try:

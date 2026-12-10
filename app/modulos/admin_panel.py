@@ -525,6 +525,79 @@ class AdminPanel(tk.Tk):
         frame = tk.Frame(self._content, bg=BG)
         frame.pack(fill="both", expand=True, padx=32, pady=20)
 
+        # ── Modo mantenimiento ────────────────────────────────────────────────
+        tk.Label(frame, text="Modo mantenimiento",
+                 font=("Segoe UI", 11, "bold"), bg=BG, fg=GRAFITO).pack(anchor="w")
+        tk.Label(frame,
+                 text="Mientras esté activo, solo los administradores pueden entrar.\n"
+                      "Los demás usuarios verán el mensaje que escribas aquí.",
+                 font=("Segoe UI", 9), bg=BG, fg=TEXT_DIM, justify="left").pack(anchor="w", pady=(2, 10))
+
+        mant_frame = tk.Frame(frame, bg=BG2, padx=16, pady=12)
+        mant_frame.pack(fill="x")
+
+        # Fila 1: estado actual + botón toggle
+        fila1 = tk.Frame(mant_frame, bg=BG2)
+        fila1.pack(fill="x")
+
+        lbl_estado_mant = tk.Label(fila1, text="Cargando...",
+                                   font=("Segoe UI", 10, "bold"), bg=BG2, fg=TEXT_DIM)
+        lbl_estado_mant.pack(side="left")
+
+        btn_toggle_mant = tk.Label(fila1, text="",
+                                   font=("Segoe UI", 10, "bold"), bg=PRIMARIO, fg=BLANCO,
+                                   padx=16, pady=6, cursor="hand2")
+        btn_toggle_mant.pack(side="right")
+
+        # Fila 2: mensaje personalizado
+        tk.Label(mant_frame, text="Mensaje para los usuarios:",
+                 font=("Segoe UI", 9), bg=BG2, fg=GRAFITO).pack(anchor="w", pady=(10, 2))
+        entry_mant_msg = tk.Entry(mant_frame, font=("Segoe UI", 10), bg="#FAFEFE",
+                                  relief="flat", highlightthickness=1,
+                                  highlightbackground=BORDER, highlightcolor=PRIMARIO, width=55)
+        entry_mant_msg.pack(fill="x", ipady=6)
+
+        lbl_mant_ok = tk.Label(mant_frame, text="", font=("Segoe UI", 9), bg=BG2)
+        lbl_mant_ok.pack(anchor="w", pady=(6, 0))
+
+        _mant_estado = {"activo": False}
+
+        def _aplicar_toggle():
+            nuevo = not _mant_estado["activo"]
+            msg = entry_mant_msg.get().strip() or \
+                  "La aplicación está en mantenimiento.\nIntenta más tarde."
+            try:
+                db.guardar_config_app("mantenimiento_activo", "true" if nuevo else "false")
+                db.guardar_config_app("mantenimiento_mensaje", msg)
+                _mant_estado["activo"] = nuevo
+                _actualizar_ui_mant()
+                estado_txt = "activado" if nuevo else "desactivado"
+                lbl_mant_ok.configure(text=f"✓  Modo mantenimiento {estado_txt}.", fg=SUCCESS_FG)
+            except Exception as exc:
+                lbl_mant_ok.configure(text=f"✗  {exc}", fg=ERROR_FG)
+
+        def _actualizar_ui_mant():
+            activo = _mant_estado["activo"]
+            if activo:
+                lbl_estado_mant.configure(text="● EN MANTENIMIENTO", fg="#C0392B")
+                btn_toggle_mant.configure(text="Desactivar mantenimiento", bg="#C0392B")
+            else:
+                lbl_estado_mant.configure(text="○ Normal — app disponible", fg=SUCCESS_FG)
+                btn_toggle_mant.configure(text="Activar mantenimiento", bg=PRIMARIO)
+
+        btn_toggle_mant.bind("<Button-1>", lambda _: _aplicar_toggle())
+
+        def _cargar_mant():
+            estado = db.obtener_modo_mantenimiento()
+            _mant_estado["activo"] = estado["activo"]
+            entry_mant_msg.delete(0, tk.END)
+            entry_mant_msg.insert(0, estado["mensaje"])
+            self.after(0, _actualizar_ui_mant)
+
+        _t.Thread(target=_cargar_mant, daemon=True).start()
+
+        tk.Frame(frame, bg=BORDER, height=1).pack(fill="x", pady=16)
+
         # ── Restablecer contraseña ────────────────────────────────────────────
         tk.Label(frame, text="Restablecer contraseña de usuario",
                  font=("Segoe UI", 11, "bold"), bg=BG, fg=GRAFITO).pack(anchor="w")

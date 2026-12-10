@@ -192,6 +192,15 @@ class LoginWindow(tk.Tk):
         resultado = db.login(email, passwd)
         if resultado["ok"]:
             db.resetear_intentos(email)
+            # Verificar modo mantenimiento (admins pasan igual)
+            if not db.es_admin():
+                mant = db.obtener_modo_mantenimiento()
+                if mant["activo"]:
+                    self.after(0, lambda: self._login_resultado({
+                        "ok": False,
+                        "error": f"🔧  {mant['mensaje']}"
+                    }))
+                    return
             # Verificar whitelist de máquinas
             if not db.verificar_maquina_permitida():
                 import socket
