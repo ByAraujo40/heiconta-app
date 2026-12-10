@@ -34,6 +34,14 @@ pyinstaller ^
   --collect-all openpyxl ^
   --collect-all PIL ^
   --collect-all webview ^
+  --collect-all pdfplumber ^
+  --collect-all pdfminer ^
+  --collect-all fitz ^
+  --collect-all aiohttp ^
+  --collect-all bs4 ^
+  --collect-all lxml ^
+  --hidden-import aiohttp ^
+  --hidden-import aiofiles ^
   --collect-all tkinter ^
   --hidden-import tkinter ^
   --hidden-import tkinter.ttk ^
