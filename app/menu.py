@@ -435,8 +435,7 @@ class MenuApp(tk.Tk):
         self.minsize(min(min_w, ancho), min(min_h, alto))
 
     def _build_header(self):
-        top = tk.Frame(self, bg=BG, height=68)
-        top.pack_propagate(False)
+        top = tk.Frame(self, bg=BG, padx=0, pady=6)
         top.pack(fill="x")
 
         logo_frame = tk.Frame(top, bg=BG)
