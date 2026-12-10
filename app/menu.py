@@ -417,7 +417,7 @@ class MenuApp(tk.Tk):
         _ultima_interaccion = time.time()
 
     def _check_inactividad(self):
-        if time.time() - _ultima_interaccion > 1800:  # 30 minutos
+        if time.time() - _ultima_interaccion > 3600:  # 60 minutos
             self._accion = "__logout__"
             self.destroy()
             return
@@ -907,6 +907,8 @@ def suite():
         try:
             _db.registrar_actividad(accion)
             _db.actualizar_sesion()
+            global _ultima_interaccion
+            _ultima_interaccion = time.time()  # el usuario estuvo activo en el módulo
 
             # En .exe → subproceso aislado; en desarrollo → mismo proceso
             if getattr(sys, "frozen", False):
@@ -919,6 +921,7 @@ def suite():
                     raise RuntimeError(f"El módulo terminó con error (código {resultado.returncode})")
             else:
                 _ejecutar(accion)
+            _ultima_interaccion = time.time()  # resetear al volver del módulo
 
         except subprocess.TimeoutExpired:
             _db.registrar_error(accion, "Timeout", "El módulo tardó más de 2 horas")
