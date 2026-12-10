@@ -181,13 +181,43 @@ class LoginWindow(tk.Tk):
         try:
             from modulos import db
         except ImportError:
-            import db  # cuando se corre desde dentro de modulos/
+            import db
+        # Verificar bloqueo por intentos fallidos
+        bloqueado, secs = db.verificar_intentos_login(email)
+        if bloqueado:
+            mins = secs // 60
+            msg = f"Cuenta bloqueada temporalmente.\nIntenta de nuevo en {mins} minuto(s)."
+            self.after(0, lambda: self._login_resultado({"ok": False, "error": msg}))
+            return
         resultado = db.login(email, passwd)
+        if resultado["ok"]:
+            db.resetear_intentos(email)
+            # Verificar sesión activa en otra máquina
+            otra = db.verificar_sesion_activa()
+            if otra:
+                maq = otra.get("maquina", "otro equipo")
+                resultado["sesion_activa"] = maq
+        else:
+            db.registrar_intento_fallido(email)
         self.after(0, lambda: self._login_resultado(resultado))
 
     def _login_resultado(self, resultado: dict):
         self._desbloquear()
         if resultado["ok"]:
+            # Avisar si ya hay sesión activa en otra máquina
+            if resultado.get("sesion_activa"):
+                maq = resultado["sesion_activa"]
+                from tkinter import messagebox
+                cont = messagebox.askyesno(
+                    "Sesión activa",
+                    f"Esta cuenta ya está abierta en '{maq}'.\n\n"
+                    "¿Deseas continuar de todas formas?",
+                    parent=self,
+                )
+                if not cont:
+                    self._entry_pass.delete(0, tk.END)
+                    self._entry_pass.focus_set()
+                    return
             self.resultado = resultado
             self.destroy()
         else:

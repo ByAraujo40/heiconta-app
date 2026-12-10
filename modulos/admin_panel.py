@@ -1,6 +1,6 @@
 """
 admin_panel.py — Panel de administración de HEICONTA.
-Permite al administrador asignar qué módulos puede usar cada usuario.
+Pestañas: Permisos | Actividad | Errores | Ajustes
 """
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ GRAFITO     = "#2C2C2A"
 BLANCO      = "#FEFEFE"
 SIDEBAR_BG  = "#043E3E"
 SIDEBAR_SEL = "#065858"
-SIDEBAR_HOV = "#055050"
 BG          = "#F2F9F9"
 BG2         = "#EEF5F5"
 BORDER      = "#B0D5D5"
@@ -25,7 +24,6 @@ TEXT_SUBTLE = "#8AABAB"
 SUCCESS_FG  = "#1A6B3C"
 ERROR_FG    = "#C0392B"
 
-# ── Módulos y sus nombres para mostrar ────────────────────────────────────────
 _MODULOS = [
     ("auditoria",                "Auditoría de Archivos"),
     ("archivo_digital",          "Archivo Digital"),
@@ -38,6 +36,8 @@ _MODULOS = [
     ("validacion_general",       "Validación General SGI"),
 ]
 
+_TABS = ["Permisos", "Actividad", "Errores", "Ajustes"]
+
 
 class AdminPanel(tk.Tk):
 
@@ -47,17 +47,16 @@ class AdminPanel(tk.Tk):
         self.configure(bg=BG)
         self.protocol("WM_DELETE_WINDOW", self.destroy)
 
-        self._usuarios: list[dict] = []          # [{user_id, email, nombre}]
-        self._permisos: dict[str, dict] = {}     # {user_id: {modulo: bool}}
+        self._usuarios: list[dict] = []
+        self._permisos: dict[str, dict] = {}
         self._sel_uid: Optional[str] = None
         self._checks: dict[str, tk.BooleanVar] = {}
         self._guardando = False
+        self._tab_actual = tk.StringVar(value="Permisos")
 
-        self._ajustar_geometria(780, 540)
+        self._ajustar_geometria(900, 580)
         self._cargar_datos()
         self._build()
-
-    # ── Geometría ─────────────────────────────────────────────────────────────
 
     def _ajustar_geometria(self, ancho: int, alto: int):
         self.update_idletasks()
@@ -65,9 +64,7 @@ class AdminPanel(tk.Tk):
         x = max(0, (pw - ancho) // 2)
         y = max(0, (ph - alto) // 2 - 24)
         self.geometry(f"{ancho}x{alto}+{x}+{y}")
-        self.minsize(640, 440)
-
-    # ── Carga de datos ────────────────────────────────────────────────────────
+        self.minsize(720, 480)
 
     def _cargar_datos(self):
         try:
@@ -78,23 +75,80 @@ class AdminPanel(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Error", f"No se pudieron cargar los usuarios:\n{exc}", parent=self)
 
-    # ── Construcción de la UI ─────────────────────────────────────────────────
+    # ── Construcción principal ────────────────────────────────────────────────
 
     def _build(self):
-        # Banda de título
+        # Header
         tk.Frame(self, bg=SIDEBAR_BG, height=5).pack(fill="x")
         header = tk.Frame(self, bg=SIDEBAR_BG, padx=20, pady=10)
         header.pack(fill="x")
         tk.Label(header, text="Panel de Administración",
                  font=("Segoe UI", 13, "bold"), bg=SIDEBAR_BG, fg=TEXT_LIGHT).pack(side="left")
-        tk.Label(header, text="Asigna los módulos disponibles para cada usuario",
+        tk.Label(header, text="HEICONTA Suite",
                  font=("Segoe UI", 9), bg=SIDEBAR_BG, fg=TEXT_SUBTLE).pack(side="left", padx=16)
 
-        # Área principal: lista usuarios | permisos
-        main = tk.Frame(self, bg=BG)
+        # Barra de pestañas
+        tab_bar = tk.Frame(self, bg=SIDEBAR_BG, padx=20)
+        tab_bar.pack(fill="x")
+        self._tab_btns: dict[str, tk.Label] = {}
+        for tab in _TABS:
+            btn = tk.Label(tab_bar, text=tab, font=("Segoe UI", 9, "bold"),
+                           bg=SIDEBAR_BG, fg=TEXT_SUBTLE, padx=16, pady=8, cursor="hand2")
+            btn.pack(side="left")
+            btn.bind("<Button-1>", lambda _, t=tab: self._cambiar_tab(t))
+            self._tab_btns[tab] = btn
+
+        tk.Frame(self, bg=BORDER, height=1).pack(fill="x")
+
+        # Área de contenido (frame intercambiable)
+        self._content = tk.Frame(self, bg=BG)
+        self._content.pack(fill="both", expand=True)
+
+        # Barra inferior
+        tk.Frame(self, bg=BORDER, height=1).pack(fill="x")
+        self._bottom = tk.Frame(self, bg=BG, padx=24, pady=10)
+        self._bottom.pack(fill="x")
+        self._lbl_estado = tk.Label(self._bottom, text="", font=("Segoe UI", 9),
+                                    bg=BG, fg=SUCCESS_FG)
+        self._lbl_estado.pack(side="left")
+
+        self._cambiar_tab("Permisos")
+
+    def _cambiar_tab(self, tab: str):
+        # Resaltar pestaña activa
+        for nombre, btn in self._tab_btns.items():
+            if nombre == tab:
+                btn.configure(fg=BLANCO, bg=ACENTO)
+            else:
+                btn.configure(fg=TEXT_SUBTLE, bg=SIDEBAR_BG)
+
+        # Limpiar contenido y barra inferior
+        for w in self._content.winfo_children():
+            w.destroy()
+        for w in self._bottom.winfo_children():
+            if w != self._lbl_estado:
+                w.destroy()
+        self._lbl_estado.configure(text="")
+
+        self._tab_actual.set(tab)
+        if tab == "Permisos":
+            self._build_permisos()
+        elif tab == "Actividad":
+            self._build_actividad()
+        elif tab == "Errores":
+            self._build_errores()
+        elif tab == "Ajustes":
+            self._build_ajustes()
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # PESTAÑA: PERMISOS
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _build_permisos(self):
+        main = tk.Frame(self._content, bg=BG)
         main.pack(fill="both", expand=True)
 
-        # ── Panel izquierdo: lista de usuarios ────────────────────────────────
+        # Panel izquierdo: lista de usuarios
         left = tk.Frame(main, bg=SIDEBAR_BG, width=240)
         left.pack_propagate(False)
         left.pack(side="left", fill="y")
@@ -103,126 +157,79 @@ class AdminPanel(tk.Tk):
                  bg=SIDEBAR_BG, fg=TEXT_SUBTLE).pack(anchor="w", padx=16, pady=(14, 4))
         tk.Frame(left, bg="#1A5A5A", height=1).pack(fill="x")
 
-        # Listbox con scrollbar
         list_frame = tk.Frame(left, bg=SIDEBAR_BG)
-        list_frame.pack(fill="both", expand=True, padx=0)
-
-        scrollbar = tk.Scrollbar(list_frame, bg=SIDEBAR_BG, troughcolor=SIDEBAR_BG)
-        scrollbar.pack(side="right", fill="y")
-
+        list_frame.pack(fill="both", expand=True)
+        sb = tk.Scrollbar(list_frame, bg=SIDEBAR_BG, troughcolor=SIDEBAR_BG)
+        sb.pack(side="right", fill="y")
         self._listbox = tk.Listbox(
-            list_frame, yscrollcommand=scrollbar.set,
+            list_frame, yscrollcommand=sb.set,
             bg=SIDEBAR_BG, fg=TEXT_LIGHT, selectbackground=SIDEBAR_SEL,
             selectforeground=BLANCO, font=("Segoe UI", 9),
-            relief="flat", highlightthickness=0, borderwidth=0,
-            activestyle="none"
+            relief="flat", highlightthickness=0, borderwidth=0, activestyle="none"
         )
         self._listbox.pack(fill="both", expand=True)
-        scrollbar.config(command=self._listbox.yview)
-
+        sb.config(command=self._listbox.yview)
         for u in self._usuarios:
-            etiqueta = u.get("nombre") or u["email"]
-            self._listbox.insert(tk.END, f"  {etiqueta}")
-
+            self._listbox.insert(tk.END, f"  {u.get('nombre') or u['email']}")
         self._listbox.bind("<<ListboxSelect>>", self._on_usuario_select)
 
-        # ── Panel derecho: permisos ───────────────────────────────────────────
+        # Panel derecho: checkboxes
         right = tk.Frame(main, bg=BG)
         right.pack(side="left", fill="both", expand=True)
 
-        # Sub-header del panel derecho
-        self._lbl_usuario = tk.Label(
-            right, text="← Selecciona un usuario",
-            font=("Segoe UI", 11, "bold"), bg=BG, fg=TEXT_DIM, anchor="w", padx=24, pady=14
-        )
+        self._lbl_usuario = tk.Label(right, text="← Selecciona un usuario",
+                                     font=("Segoe UI", 11, "bold"), bg=BG, fg=TEXT_DIM,
+                                     anchor="w", padx=24, pady=14)
         self._lbl_usuario.pack(fill="x")
         tk.Frame(right, bg=BORDER, height=1).pack(fill="x")
 
-        # Contenedor de checkboxes
         checks_outer = tk.Frame(right, bg=BG)
         checks_outer.pack(fill="both", expand=True, padx=24, pady=16)
-
         tk.Label(checks_outer, text="Módulos disponibles para este usuario:",
                  font=("Segoe UI", 9, "bold"), bg=BG, fg=GRAFITO).pack(anchor="w", pady=(0, 10))
 
         for accion, nombre in _MODULOS:
             var = tk.BooleanVar(value=True)
             self._checks[accion] = var
-            cb = tk.Checkbutton(
-                checks_outer, text=nombre, variable=var,
-                font=("Segoe UI", 10), bg=BG, fg=GRAFITO,
-                activebackground=BG, selectcolor=BG,
-                state="disabled"
-            )
+            cb = tk.Checkbutton(checks_outer, text=nombre, variable=var,
+                                font=("Segoe UI", 10), bg=BG, fg=GRAFITO,
+                                activebackground=BG, selectcolor=BG, state="disabled")
             cb.pack(anchor="w", pady=2)
-            var._cb = cb  # guardar referencia al checkbox para habilitar/deshabilitar
+            var._cb = cb
 
-        # ── Barra inferior: botón guardar + estado ────────────────────────────
-        tk.Frame(self, bg=BORDER, height=1).pack(fill="x")
-        bottom = tk.Frame(self, bg=BG, padx=24, pady=10)
-        bottom.pack(fill="x")
-
-        self._lbl_estado = tk.Label(
-            bottom, text="", font=("Segoe UI", 9), bg=BG, fg=SUCCESS_FG
-        )
-        self._lbl_estado.pack(side="left")
-
-        self._btn_guardar = tk.Label(
-            bottom, text="Guardar cambios",
-            font=("Segoe UI", 10, "bold"), bg=PRIMARIO, fg=BLANCO,
-            padx=18, pady=7, cursor="hand2", state="disabled"
-        )
-        self._btn_guardar.pack(side="right")
-        self._btn_guardar.bind("<Button-1>", lambda _: self._guardar())
-        self._btn_guardar.bind("<Enter>", lambda _: (
-            self._btn_guardar.configure(bg=ACENTO) if not self._guardando else None
-        ))
-        self._btn_guardar.bind("<Leave>", lambda _: (
-            self._btn_guardar.configure(bg=PRIMARIO) if not self._guardando else None
-        ))
-
-        # Botón recargar usuarios
-        btn_reload = tk.Label(
-            bottom, text="↺ Recargar",
-            font=("Segoe UI", 9), bg=BG2, fg=ACENTO,
-            padx=12, pady=7, cursor="hand2"
-        )
+        # Botones en barra inferior
+        btn_reload = tk.Label(self._bottom, text="↺ Recargar",
+                              font=("Segoe UI", 9), bg=BG2, fg=ACENTO,
+                              padx=12, pady=7, cursor="hand2")
         btn_reload.pack(side="right", padx=8)
-        btn_reload.bind("<Button-1>", lambda _: self._recargar())
+        btn_reload.bind("<Button-1>", lambda _: self._recargar_permisos())
 
-    # ── Eventos ───────────────────────────────────────────────────────────────
+        self._btn_guardar = tk.Label(self._bottom, text="Guardar cambios",
+                                     font=("Segoe UI", 10, "bold"), bg=PRIMARIO, fg=BLANCO,
+                                     padx=18, pady=7, cursor="hand2", state="disabled")
+        self._btn_guardar.pack(side="right")
+        self._btn_guardar.bind("<Button-1>", lambda _: self._guardar_permisos())
 
     def _on_usuario_select(self, _event=None):
         sel = self._listbox.curselection()
-        if not sel:
+        if not sel or sel[0] >= len(self._usuarios):
             return
-        idx = sel[0]
-        if idx >= len(self._usuarios):
-            return
-        u = self._usuarios[idx]
+        u = self._usuarios[sel[0]]
         self._sel_uid = u["user_id"]
-
-        nombre = u.get("nombre") or u["email"]
-        self._lbl_usuario.configure(text=f"Permisos de:  {nombre}")
-
+        self._lbl_usuario.configure(text=f"Permisos de:  {u.get('nombre') or u['email']}")
         permisos = self._permisos.get(self._sel_uid, {m: True for m, _ in _MODULOS})
         for accion, _ in _MODULOS:
-            var = self._checks[accion]
-            var.set(permisos.get(accion, True))
-            var._cb.configure(state="normal")
-
-        self._btn_guardar.configure(state="normal", cursor="hand2")
+            self._checks[accion].set(permisos.get(accion, True))
+            self._checks[accion]._cb.configure(state="normal")
+        self._btn_guardar.configure(state="normal")
         self._lbl_estado.configure(text="")
 
-    def _guardar(self):
+    def _guardar_permisos(self):
         if not self._sel_uid or self._guardando:
             return
         self._guardando = True
-        self._btn_guardar.configure(text="Guardando...", bg="#6B9B9B", cursor="")
-        self._lbl_estado.configure(text="")
-
+        self._btn_guardar.configure(text="Guardando...", bg="#6B9B9B")
         nuevos = {accion: self._checks[accion].get() for accion, _ in _MODULOS}
-
         try:
             from modulos import db
             db.guardar_permisos(self._sel_uid, nuevos)
@@ -232,9 +239,9 @@ class AdminPanel(tk.Tk):
             self._lbl_estado.configure(text=f"✗  Error: {exc}", fg=ERROR_FG)
         finally:
             self._guardando = False
-            self._btn_guardar.configure(text="Guardar cambios", bg=PRIMARIO, cursor="hand2")
+            self._btn_guardar.configure(text="Guardar cambios", bg=PRIMARIO)
 
-    def _recargar(self):
+    def _recargar_permisos(self):
         self._sel_uid = None
         self._usuarios = []
         self._permisos = {}
@@ -244,12 +251,193 @@ class AdminPanel(tk.Tk):
             self._checks[accion]._cb.configure(state="disabled")
         self._lbl_usuario.configure(text="← Selecciona un usuario")
         self._btn_guardar.configure(state="disabled")
-        self._lbl_estado.configure(text="")
         self._cargar_datos()
         for u in self._usuarios:
-            etiqueta = u.get("nombre") or u["email"]
-            self._listbox.insert(tk.END, f"  {etiqueta}")
+            self._listbox.insert(tk.END, f"  {u.get('nombre') or u['email']}")
         self._lbl_estado.configure(text="Lista actualizada", fg=SUCCESS_FG)
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # PESTAÑA: ACTIVIDAD
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _build_actividad(self):
+        self._build_tabla_log("actividad")
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # PESTAÑA: ERRORES
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _build_errores(self):
+        self._build_tabla_log("errores")
+
+    def _build_tabla_log(self, tipo: str):
+        from modulos import db
+
+        frame = tk.Frame(self._content, bg=BG)
+        frame.pack(fill="both", expand=True)
+
+        # Cabecera
+        hdr = tk.Frame(frame, bg=BG, padx=24, pady=12)
+        hdr.pack(fill="x")
+        titulo = "Registro de Actividad" if tipo == "actividad" else "Registro de Errores"
+        tk.Label(hdr, text=titulo, font=("Segoe UI", 11, "bold"),
+                 bg=BG, fg=GRAFITO).pack(side="left")
+
+        btn_reload = tk.Label(hdr, text="↺ Actualizar", font=("Segoe UI", 9),
+                              bg=BG2, fg=ACENTO, padx=10, pady=4, cursor="hand2")
+        btn_reload.pack(side="right")
+        btn_reload.bind("<Button-1>", lambda _: self._cambiar_tab(
+            "Actividad" if tipo == "actividad" else "Errores"))
+
+        tk.Frame(frame, bg=BORDER, height=1).pack(fill="x")
+
+        # Tabla con scrollbar
+        tabla_frame = tk.Frame(frame, bg=BG)
+        tabla_frame.pack(fill="both", expand=True, padx=16, pady=12)
+
+        sb_y = tk.Scrollbar(tabla_frame)
+        sb_y.pack(side="right", fill="y")
+        sb_x = tk.Scrollbar(tabla_frame, orient="horizontal")
+        sb_x.pack(side="bottom", fill="x")
+
+        if tipo == "actividad":
+            cols = ("Fecha", "Usuario", "Módulo", "Acción")
+            datos_raw = db.listar_actividad(100)
+            filas = []
+            for r in datos_raw:
+                perfil = (r.get("perfiles") or {})
+                email  = perfil.get("email", r.get("user_id", ""))[:30]
+                fecha  = (r.get("created_at") or "")[:19].replace("T", " ")
+                filas.append((fecha, email, r.get("modulo", ""), r.get("accion", "")))
+        else:
+            cols = ("Fecha", "Usuario", "Módulo", "Tipo error", "Versión", "Mensaje")
+            datos_raw = db.listar_errores(50)
+            filas = []
+            for r in datos_raw:
+                perfil = (r.get("perfiles") or {})
+                email  = perfil.get("email", "")[:25]
+                fecha  = (r.get("created_at") or "")[:19].replace("T", " ")
+                filas.append((fecha, email,
+                               r.get("modulo", ""),
+                               r.get("error_tipo", ""),
+                               r.get("version_app", ""),
+                               (r.get("error_msg") or "")[:60]))
+
+        import tkinter.ttk as ttk
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure("Log.Treeview", background=BLANCO, fieldbackground=BLANCO,
+                        foreground=GRAFITO, font=("Segoe UI", 9), rowheight=24)
+        style.configure("Log.Treeview.Heading", background=BG2, foreground=GRAFITO,
+                        font=("Segoe UI", 9, "bold"))
+
+        tree = ttk.Treeview(tabla_frame, columns=cols, show="headings",
+                            yscrollcommand=sb_y.set, xscrollcommand=sb_x.set,
+                            style="Log.Treeview")
+        for col in cols:
+            tree.heading(col, text=col)
+            tree.column(col, width=140, minwidth=80)
+
+        for fila in filas:
+            tree.insert("", tk.END, values=fila)
+
+        tree.pack(fill="both", expand=True)
+        sb_y.config(command=tree.yview)
+        sb_x.config(command=tree.xview)
+
+        if not filas:
+            tk.Label(frame, text="Sin registros aún.", font=("Segoe UI", 10),
+                     bg=BG, fg=TEXT_DIM).pack(pady=20)
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # PESTAÑA: AJUSTES
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _build_ajustes(self):
+        from modulos import db
+        frame = tk.Frame(self._content, bg=BG)
+        frame.pack(fill="both", expand=True, padx=32, pady=20)
+
+        # ── Restablecer contraseña ────────────────────────────────────────────
+        tk.Label(frame, text="Restablecer contraseña de usuario",
+                 font=("Segoe UI", 11, "bold"), bg=BG, fg=GRAFITO).pack(anchor="w")
+        tk.Label(frame, text="Escribe el correo del usuario y le llegará un email para restablecer su contraseña.",
+                 font=("Segoe UI", 9), bg=BG, fg=TEXT_DIM, wraplength=500, justify="left").pack(anchor="w", pady=(4, 10))
+
+        reset_frame = tk.Frame(frame, bg=BG)
+        reset_frame.pack(anchor="w", fill="x")
+        entry_reset = tk.Entry(reset_frame, font=("Segoe UI", 10), bg="#FAFEFE",
+                               relief="flat", highlightthickness=1,
+                               highlightbackground=BORDER, highlightcolor=PRIMARIO, width=35)
+        entry_reset.pack(side="left", ipady=6, padx=(0, 10))
+
+        lbl_reset_ok = tk.Label(reset_frame, text="", font=("Segoe UI", 9), bg=BG)
+        lbl_reset_ok.pack(side="left")
+
+        def _enviar_reset():
+            email = entry_reset.get().strip()
+            if not email:
+                lbl_reset_ok.configure(text="Escribe el correo.", fg=ERROR_FG)
+                return
+            resultado = db.enviar_reset_password(email)
+            if resultado["ok"]:
+                lbl_reset_ok.configure(text=f"✓  Email enviado a {email}", fg=SUCCESS_FG)
+            else:
+                lbl_reset_ok.configure(text=f"✗  {resultado.get('error','')}", fg=ERROR_FG)
+
+        btn_reset = tk.Label(reset_frame, text="Enviar email",
+                             font=("Segoe UI", 9, "bold"), bg=PRIMARIO, fg=BLANCO,
+                             padx=14, pady=6, cursor="hand2")
+        btn_reset.pack(side="left")
+        btn_reset.bind("<Button-1>", lambda _: _enviar_reset())
+
+        tk.Frame(frame, bg=BORDER, height=1).pack(fill="x", pady=20)
+
+        # ── Versión de la app ──────────────────────────────────────────────────
+        tk.Label(frame, text="Versión de la aplicación",
+                 font=("Segoe UI", 11, "bold"), bg=BG, fg=GRAFITO).pack(anchor="w")
+        tk.Label(frame, text="Actualiza la versión en Supabase. Los usuarios verán este número en el menú.",
+                 font=("Segoe UI", 9), bg=BG, fg=TEXT_DIM, wraplength=500, justify="left").pack(anchor="w", pady=(4, 10))
+
+        config = db.obtener_config_app()
+
+        ver_frame = tk.Frame(frame, bg=BG)
+        ver_frame.pack(anchor="w", fill="x")
+        tk.Label(ver_frame, text="Versión:", font=("Segoe UI", 9), bg=BG, fg=GRAFITO).pack(side="left")
+        entry_ver = tk.Entry(ver_frame, font=("Segoe UI", 10), bg="#FAFEFE",
+                             relief="flat", highlightthickness=1,
+                             highlightbackground=BORDER, highlightcolor=PRIMARIO, width=12)
+        entry_ver.insert(0, config.get("version_actual", "1.0.0"))
+        entry_ver.pack(side="left", ipady=6, padx=8)
+
+        tk.Label(ver_frame, text="Notas:", font=("Segoe UI", 9), bg=BG, fg=GRAFITO).pack(side="left")
+        entry_notas = tk.Entry(ver_frame, font=("Segoe UI", 10), bg="#FAFEFE",
+                               relief="flat", highlightthickness=1,
+                               highlightbackground=BORDER, highlightcolor=PRIMARIO, width=28)
+        entry_notas.insert(0, config.get("version_notas", ""))
+        entry_notas.pack(side="left", ipady=6, padx=8)
+
+        lbl_ver_ok = tk.Label(frame, text="", font=("Segoe UI", 9), bg=BG)
+        lbl_ver_ok.pack(anchor="w", pady=(6, 0))
+
+        def _guardar_version():
+            ver   = entry_ver.get().strip()
+            notas = entry_notas.get().strip()
+            if not ver:
+                lbl_ver_ok.configure(text="Escribe la versión.", fg=ERROR_FG)
+                return
+            try:
+                db.guardar_config_app("version_actual", ver)
+                db.guardar_config_app("version_notas", notas)
+                lbl_ver_ok.configure(text=f"✓  Versión {ver} publicada.", fg=SUCCESS_FG)
+            except Exception as exc:
+                lbl_ver_ok.configure(text=f"✗  {exc}", fg=ERROR_FG)
+
+        btn_ver = tk.Label(ver_frame, text="Publicar",
+                           font=("Segoe UI", 9, "bold"), bg=ACENTO, fg=BLANCO,
+                           padx=14, pady=6, cursor="hand2")
+        btn_ver.pack(side="left", padx=8)
+        btn_ver.bind("<Button-1>", lambda _: _guardar_version())
 
 
 def main():

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+import socket
+import uuid
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 import pandas as pd
@@ -24,9 +26,13 @@ _SUPABASE_KEY = "sb_publishable_zGSD9S3kyWxODyPHCFuU8A_P4Tl9R4R"
 _DIR_MOD = os.path.dirname(os.path.abspath(__file__))
 _DIR_LOCAL_FALLBACK = os.path.join(_DIR_MOD, "pendientes_guardados")
 
+# ── Versión del cliente ───────────────────────────────────────────────────────
+APP_VERSION = "1.0.0"
+
 # ── Estado de sesión ──────────────────────────────────────────────────────────
 _client = None
 _usuario_activo: Optional[dict] = None   # {"id", "email", "nombre"}
+_session_token: str = str(uuid.uuid4())  # token único por ejecución
 
 
 def _get_client():
@@ -483,3 +489,233 @@ def _guardar_api_key_local(key: str):
             json.dump({"anthropic_api_key": key}, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ERRORES Y ACTIVIDAD
+# ══════════════════════════════════════════════════════════════════════════════
+
+def registrar_error(modulo: str, error_tipo: str, error_msg: str, tb: str = ""):
+    """Guarda un error en Supabase para diagnóstico remoto."""
+    u = _usuario_activo
+    if not u:
+        return
+    try:
+        _get_client().table("error_log").insert({
+            "user_id": u["id"],
+            "modulo": modulo,
+            "error_tipo": error_tipo,
+            "error_msg": str(error_msg)[:2000],
+            "traceback": tb[:5000],
+            "version_app": APP_VERSION,
+        }).execute()
+    except Exception:
+        pass
+
+
+def registrar_actividad(modulo: str, accion: str = "abrir"):
+    """Registra cuando un usuario abre un módulo."""
+    u = _usuario_activo
+    if not u:
+        return
+    try:
+        _get_client().table("actividad_log").insert({
+            "user_id": u["id"],
+            "modulo": modulo,
+            "accion": accion,
+        }).execute()
+    except Exception:
+        pass
+
+
+def listar_actividad(limit: int = 100) -> list[dict]:
+    """Retorna los últimos registros de actividad (solo admins)."""
+    try:
+        r = (_get_client()
+             .table("actividad_log")
+             .select("modulo, accion, created_at, perfiles(email, nombre)")
+             .order("created_at", desc=True)
+             .limit(limit)
+             .execute())
+        return r.data or []
+    except Exception:
+        return []
+
+
+def listar_errores(limit: int = 50) -> list[dict]:
+    """Retorna los últimos errores registrados (solo admins)."""
+    try:
+        r = (_get_client()
+             .table("error_log")
+             .select("modulo, error_tipo, error_msg, version_app, created_at, perfiles(email)")
+             .order("created_at", desc=True)
+             .limit(limit)
+             .execute())
+        return r.data or []
+    except Exception:
+        return []
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# INTENTOS DE LOGIN
+# ══════════════════════════════════════════════════════════════════════════════
+
+def verificar_intentos_login(email: str) -> tuple[bool, int]:
+    """Retorna (bloqueado, segundos_restantes)."""
+    try:
+        r = (_get_client()
+             .table("login_intentos")
+             .select("intentos, bloqueado_hasta")
+             .eq("email", email)
+             .limit(1)
+             .execute())
+        if not r.data:
+            return False, 0
+        row = r.data[0]
+        if row.get("bloqueado_hasta"):
+            hasta = datetime.fromisoformat(row["bloqueado_hasta"].replace("Z", "+00:00"))
+            ahora = datetime.now(timezone.utc)
+            if hasta > ahora:
+                return True, int((hasta - ahora).total_seconds())
+        return False, 0
+    except Exception:
+        return False, 0
+
+
+def registrar_intento_fallido(email: str):
+    """Incrementa el contador de intentos. Bloquea 15 min al llegar a 5."""
+    try:
+        client = _get_client()
+        r = client.table("login_intentos").select("intentos").eq("email", email).limit(1).execute()
+        intentos = (r.data[0]["intentos"] if r.data else 0) + 1
+        bloqueado_hasta = None
+        if intentos >= 5:
+            bloqueado_hasta = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+            intentos = 0
+        datos = {"email": email, "intentos": intentos,
+                 "bloqueado_hasta": bloqueado_hasta,
+                 "updated_at": datetime.utcnow().isoformat()}
+        client.table("login_intentos").upsert(datos).execute()
+    except Exception:
+        pass
+
+
+def resetear_intentos(email: str):
+    """Limpia los intentos fallidos después de un login exitoso."""
+    try:
+        _get_client().table("login_intentos").update({
+            "intentos": 0, "bloqueado_hasta": None,
+        }).eq("email", email).execute()
+    except Exception:
+        pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SESIONES ACTIVAS
+# ══════════════════════════════════════════════════════════════════════════════
+
+def verificar_sesion_activa() -> Optional[dict]:
+    """
+    Detecta si hay otra sesión activa (últimos 30 min) desde otra máquina.
+    Retorna dict con {maquina, ultima_actividad} o None.
+    """
+    u = _usuario_activo
+    if not u:
+        return None
+    try:
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+        r = (_get_client()
+             .table("sesiones_activas")
+             .select("maquina, ultima_actividad, session_token")
+             .eq("user_id", u["id"])
+             .gt("ultima_actividad", cutoff)
+             .execute())
+        if r.data:
+            otras = [s for s in r.data if s.get("session_token") != _session_token]
+            return otras[0] if otras else None
+        return None
+    except Exception:
+        return None
+
+
+def registrar_sesion():
+    """Registra la sesión actual en Supabase."""
+    u = _usuario_activo
+    if not u:
+        return
+    try:
+        _get_client().table("sesiones_activas").upsert({
+            "user_id": u["id"],
+            "session_token": _session_token,
+            "maquina": socket.gethostname(),
+            "ultima_actividad": datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
+
+
+def actualizar_sesion():
+    """Refresca el timestamp de actividad de la sesión actual."""
+    u = _usuario_activo
+    if not u:
+        return
+    try:
+        _get_client().table("sesiones_activas").update({
+            "ultima_actividad": datetime.utcnow().isoformat(),
+        }).eq("user_id", u["id"]).eq("session_token", _session_token).execute()
+    except Exception:
+        pass
+
+
+def cerrar_sesion_db():
+    """Elimina la sesión activa de Supabase al cerrar la app."""
+    u = _usuario_activo
+    if not u:
+        return
+    try:
+        _get_client().table("sesiones_activas").delete().eq(
+            "user_id", u["id"]).eq("session_token", _session_token).execute()
+    except Exception:
+        pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# VERSIÓN Y CONFIGURACIÓN
+# ══════════════════════════════════════════════════════════════════════════════
+
+def verificar_conexion() -> bool:
+    """Retorna True si hay conexión activa a Supabase."""
+    try:
+        _get_client().table("app_config").select("clave").limit(1).execute()
+        return True
+    except Exception:
+        return False
+
+
+def obtener_config_app() -> dict:
+    """Retorna {version_actual, version_notas} de Supabase."""
+    try:
+        r = _get_client().table("app_config").select("clave, valor").execute()
+        return {row["clave"]: row["valor"] for row in (r.data or [])}
+    except Exception:
+        return {}
+
+
+def guardar_config_app(clave: str, valor: str):
+    """Admin: actualiza un valor de configuración."""
+    try:
+        _get_client().table("app_config").upsert({
+            "clave": clave, "valor": valor,
+            "updated_at": datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception as exc:
+        raise RuntimeError(f"Error al guardar configuración: {exc}")
+
+
+def enviar_reset_password(email: str) -> dict:
+    """Envía email de restablecimiento de contraseña al usuario."""
+    try:
+        _get_client().auth.reset_password_for_email(email)
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}

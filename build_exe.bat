@@ -22,6 +22,7 @@ pyinstaller ^
   --onefile ^
   --noconsole ^
   --name HEICONTA ^
+  --icon=heiconta.ico ^
   --collect-all supabase ^
   --collect-all gotrue ^
   --collect-all postgrest ^
