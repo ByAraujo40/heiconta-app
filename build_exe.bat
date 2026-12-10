@@ -33,9 +33,11 @@ pyinstaller ^
   --collect-all pandas ^
   --collect-all openpyxl ^
   --collect-all PIL ^
+  --collect-all webview ^
   --hidden-import tkinter ^
   --hidden-import tkinter.ttk ^
   --hidden-import tkinter.messagebox ^
+  --hidden-import clr ^
   launcher.py
 
 echo.

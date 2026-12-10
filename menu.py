@@ -4,6 +4,7 @@ Un único ejecutable: muestra el menú, abre el módulo elegido,
 y al cerrarlo regresa al menú (bucle sin recursión).
 """
 
+import math
 import os
 import sys
 import tkinter as tk
@@ -84,6 +85,218 @@ TEXT_DIM_LIGHT = "#80C4C4"
 SIDEBAR_BG     = "#043E3E"
 SIDEBAR_HOV    = "#055050"
 SIDEBAR_SEL    = "#065858"
+
+def _dibujar_icono_modulo(ic, color, accion):
+    """Ilustración única en Canvas 110×110 para cada módulo."""
+    ic.delete("all")
+    sz = 110
+    cx, cy = 55, 55
+
+    # Fondo circular
+    ic.create_oval(5, 5, 105, 105, fill=BG3, outline=color, width=2)
+
+    if accion == "auditoria":
+        # Carpeta grande
+        ic.create_polygon(14,50, 14,88, 96,88, 96,46, 50,46, 44,38, 14,38,
+                          fill=color, outline="")
+        ic.create_rectangle(14, 38, 44, 50, fill=color, outline="")
+        # Documentos que sobresalen
+        for ox, oy in [(30, 20), (48, 14), (66, 18)]:
+            ic.create_rectangle(ox, oy, ox+16, oy+32, fill=BG2, outline=color, width=1)
+            ic.create_line(ox+3, oy+8,  ox+13, oy+8,  fill=color, width=1)
+            ic.create_line(ox+3, oy+13, ox+13, oy+13, fill=color, width=1)
+            ic.create_line(ox+3, oy+18, ox+10, oy+18, fill=color, width=1)
+        # Lupa
+        ic.create_oval(68, 60, 92, 84, fill=BG2, outline=color, width=2)
+        ic.create_line(89, 81, 100, 92, fill=color, width=3)
+        # Check dentro de lupa
+        ic.create_line(74, 72, 78, 77, fill=color, width=2)
+        ic.create_line(78, 77, 86, 66, fill=color, width=2)
+
+    elif accion == "archivo_digital":
+        # Gabinete archivador
+        ic.create_rectangle(22, 20, 88, 90, fill=color, outline="")
+        # Cajones
+        for y in [22, 44, 66]:
+            ic.create_rectangle(24, y, 86, y+18, fill=BG2, outline=color, width=1)
+            # Manija
+            ic.create_rectangle(49, y+7, 61, y+11, fill=color, outline="")
+            # Líneas de archivos
+            for lx in [30, 36, 42, 48, 54, 60, 66, 72, 78]:
+                ic.create_line(lx, y+3, lx, y+15, fill=color, width=1)
+        # Flecha digital
+        ic.create_oval(70, 70, 100, 100, fill=DORADO, outline="")
+        ic.create_line(80, 85, 90, 85, fill=BG2, width=2)
+        ic.create_line(86, 79, 92, 85, fill=BG2, width=2)
+        ic.create_line(86, 91, 92, 85, fill=BG2, width=2)
+
+    elif accion == "xml_excel":
+        # Etiqueta XML izquierda
+        ic.create_rectangle(10, 28, 46, 82, fill=BG2, outline=color, width=2)
+        ic.create_rectangle(10, 28, 46, 38, fill=color, outline="")
+        ic.create_text(28, 33, text="XML", font=("Courier", 7, "bold"), fill=BG2)
+        ic.create_text(28, 50, text="</>",  font=("Courier", 10, "bold"), fill=color)
+        ic.create_line(28, 58, 28, 70, fill=color, width=1)
+        ic.create_line(16, 62, 40, 62, fill=color, width=1)
+        # Flecha de conversión
+        ic.create_line(46, 55, 64, 55, fill=color, width=2)
+        ic.create_line(58, 48, 64, 55, fill=color, width=2)
+        ic.create_line(58, 62, 64, 55, fill=color, width=2)
+        # Excel derecha
+        ic.create_rectangle(64, 28, 100, 82, fill=BG2, outline=color, width=2)
+        ic.create_rectangle(64, 28, 100, 38, fill="#1A6B3C", outline="")
+        ic.create_text(82, 33, text="XLS", font=("Courier", 7, "bold"), fill=BG2)
+        # Cuadrícula
+        for gx in [64, 76, 88, 100]:
+            ic.create_line(gx, 38, gx, 82, fill=color, width=1)
+        for gy in [38, 50, 62, 74, 82]:
+            ic.create_line(64, gy, 100, gy, fill=color, width=1)
+
+    elif accion == "conciliacion":
+        # Balanza / tesorería
+        # Base
+        ic.create_rectangle(50, 80, 60, 90, fill=color, outline="")
+        ic.create_rectangle(30, 88, 80, 93, fill=color, outline="")
+        # Palo vertical
+        ic.create_line(55, 20, 55, 80, fill=color, width=2)
+        # Barra horizontal
+        ic.create_line(20, 32, 90, 32, fill=color, width=2)
+        # Cadenas
+        ic.create_line(20, 32, 20, 54, fill=color, width=1)
+        ic.create_line(90, 32, 90, 54, fill=color, width=1)
+        # Platos
+        ic.create_oval(10, 54, 30, 60, fill=color, outline="")
+        ic.create_oval(80, 54, 100, 60, fill=color, outline="")
+        # Moneda izquierda
+        ic.create_oval(14, 38, 26, 50, fill=DORADO, outline="")
+        ic.create_text(20, 44, text="$", font=("Segoe UI", 7, "bold"), fill=BG2)
+        # Número derecha
+        ic.create_rectangle(82, 36, 98, 50, fill=BG2, outline=color, width=1)
+        ic.create_line(84, 40, 96, 40, fill=color, width=1)
+        ic.create_line(84, 44, 96, 44, fill=color, width=1)
+        ic.create_line(84, 48, 92, 48, fill=color, width=1)
+        # Triángulo central
+        ic.create_polygon(50, 24, 46, 32, 64, 32, fill=color, outline="")
+
+    elif accion == "consolidado_impuestos":
+        # Pila de formularios 350
+        for i, offset in enumerate([(8, 6), (4, 3), (0, 0)]):
+            ox, oy = offset
+            ic.create_rectangle(18+ox, 20+oy, 92+ox, 88+oy, fill=BG2, outline=color, width=1)
+        # Encabezado del formulario
+        ic.create_rectangle(18, 20, 92, 36, fill=color, outline="")
+        ic.create_text(55, 24, text="DIAN", font=("Segoe UI", 7, "bold"), fill=BG2)
+        ic.create_text(55, 31, text="Formulario 350", font=("Segoe UI", 6), fill=BG2)
+        # Líneas de datos
+        for gy in [42, 50, 58, 66, 74]:
+            ic.create_line(26, gy, 70, gy, fill=color, width=1)
+            ic.create_rectangle(72, gy-5, 86, gy+3, fill=BG3, outline=color, width=1)
+        # Sello oficial
+        ic.create_oval(68, 60, 94, 86, fill=color, outline="")
+        ic.create_oval(70, 62, 92, 84, fill="", outline=BG2, width=1)
+        ic.create_text(81, 73, text="✓", font=("Segoe UI", 10, "bold"), fill=BG2)
+
+    elif accion == "participacion_consorcial":
+        # Gráfico de torta
+        ic.create_arc(18, 14, 78, 74, start=0,   extent=130, fill=color,       outline="")
+        ic.create_arc(18, 14, 78, 74, start=130, extent=120, fill=DORADO,      outline="")
+        ic.create_arc(18, 14, 78, 74, start=250, extent=110, fill="#A0D8D0",   outline="")
+        ic.create_oval(18, 14, 78, 74, fill="", outline=BG2, width=2)
+        # Nodos conectados (empresas)
+        for nx, ny, nc in [(25, 90), (55, 95), (85, 88)]:
+            ic.create_oval(nx-9, ny-9, nx+9, ny+9, fill=nc if nc != 25 else color, outline=BG2, width=1)
+        ic.create_oval(16, 81, 34, 99, fill=color, outline=BG2, width=1)
+        ic.create_oval(46, 86, 64, 104, fill=DORADO, outline=BG2, width=1)
+        ic.create_oval(76, 79, 94, 97, fill="#A0D8D0", outline=BG2, width=1)
+        ic.create_line(25, 81, 25, 72, fill=BG3, width=1)
+        ic.create_line(55, 86, 48, 74, fill=BG3, width=1)
+        ic.create_line(85, 79, 72, 71, fill=BG3, width=1)
+        # Leyenda %
+        ic.create_text(55, 36, text="36%", font=("Segoe UI", 7, "bold"), fill=BG2)
+        ic.create_text(32, 56, text="33%", font=("Segoe UI", 7, "bold"), fill=BG2)
+
+    elif accion == "consulta_dian":
+        # Documento gobierno
+        ic.create_rectangle(16, 18, 76, 90, fill=BG2, outline=color, width=1)
+        ic.create_rectangle(16, 18, 76, 30, fill=color, outline="")
+        ic.create_text(46, 24, text="DIAN", font=("Segoe UI", 8, "bold"), fill=BG2)
+        # Líneas de documento
+        for ly in [38, 46, 54, 62, 70, 78]:
+            ic.create_line(24, ly, 68, ly, fill=color, width=1)
+        # Puntos de estado
+        for dy, dc in [(38, "#1A6B3C"), (46, "#1A6B3C"), (54, DORADO), (62, color)]:
+            ic.create_oval(60, dy-4, 68, dy+4, fill=dc, outline="")
+        # Lupa grande
+        ic.create_oval(60, 56, 98, 94, fill=BG2, outline=color, width=3)
+        ic.create_oval(63, 59, 95, 91, fill="", outline=color, width=1)
+        ic.create_line(94, 91, 104, 101, fill=color, width=4)
+        # Búsqueda dentro de lupa
+        ic.create_line(68, 75, 90, 75, fill=color, width=2)
+        ic.create_line(68, 81, 84, 81, fill=color, width=2)
+
+    elif accion == "conciliacion_dian":
+        # Dos columnas de números vs declaración
+        # Columna izquierda: contabilidad
+        ic.create_rectangle(12, 24, 48, 90, fill=BG2, outline=color, width=1)
+        ic.create_rectangle(12, 24, 48, 34, fill=color, outline="")
+        ic.create_text(30, 29, text="CONT", font=("Segoe UI", 6, "bold"), fill=BG2)
+        for ry in [38, 48, 58, 68, 78]:
+            ic.create_rectangle(16, ry, 44, ry+7, fill=BG3, outline="")
+            ic.create_text(30, ry+3, text="###.###", font=("Courier", 5), fill=color)
+        # Columna derecha: DIAN
+        ic.create_rectangle(62, 24, 98, 90, fill=BG2, outline=color, width=1)
+        ic.create_rectangle(62, 24, 98, 34, fill="#B03A2E", outline="")
+        ic.create_text(80, 29, text="DIAN", font=("Segoe UI", 6, "bold"), fill=BG2)
+        for ry in [38, 48, 58, 68, 78]:
+            ic.create_rectangle(66, ry, 94, ry+7, fill=BG3, outline="")
+            ic.create_text(80, ry+3, text="###.###", font=("Courier", 5), fill="#B03A2E")
+        # Signo igual / diferencia en el medio
+        ic.create_text(55, 50, text="=", font=("Segoe UI", 14, "bold"), fill="#1A6B3C")
+        ic.create_text(55, 68, text="Δ", font=("Segoe UI", 10, "bold"), fill=DORADO)
+
+    elif accion == "validacion_general":
+        # Escudo SGI
+        ic.create_polygon(55, 10,
+                          90, 25, 90, 60,
+                          55, 90,
+                          20, 60, 20, 25,
+                          fill=color, outline="")
+        ic.create_polygon(55, 17,
+                          84, 30, 84, 58,
+                          55, 84,
+                          26, 58, 26, 30,
+                          fill=BG3, outline="")
+        # Check grande
+        ic.create_line(36, 55, 48, 68, fill=color, width=5)
+        ic.create_line(48, 68, 74, 38, fill=color, width=5)
+        # Texto SGI abajo
+        ic.create_rectangle(34, 86, 76, 98, fill=color, outline="")
+        ic.create_text(55, 92, text="SGI", font=("Segoe UI", 7, "bold"), fill=BG2)
+
+    elif accion == "admin":
+        # Engranaje
+        cx2, cy2, r1, r2, teeth = 55, 48, 18, 10, 8
+        pts = []
+        for i in range(teeth * 2):
+            angle = math.pi * i / teeth
+            r = r1 if i % 2 == 0 else r1 - 6
+            pts += [cx2 + r*math.cos(angle), cy2 + r*math.sin(angle)]
+        ic.create_polygon(pts, fill=color, outline="")
+        ic.create_oval(cx2-r2, cy2-r2, cx2+r2, cy2+r2, fill=BG3, outline=BG3)
+        # Personas
+        for px, py in [(30, 82), (55, 78), (80, 82)]:
+            ic.create_oval(px-7, py-18, px+7, py-4, fill=color, outline="")
+            ic.create_arc(px-12, py-8, px+12, py+10, start=0, extent=180, fill=color, outline="")
+        # Línea divisoria
+        ic.create_line(16, 68, 94, 68, fill=color, width=1)
+
+    else:
+        # Genérico: documento con líneas
+        ic.create_rectangle(28, 18, 76, 88, fill=BG2, outline=color, width=2)
+        ic.create_polygon(60, 18, 76, 34, 76, 18, fill=color, outline="")
+        for ly in [42, 52, 62, 70]:
+            ic.create_line(36, ly, 68, ly, fill=color, width=2)
+
 
 COLOR_AUD       = ACENTO;    COLOR_AUD_HOV  = "#005A5A"
 COLOR_DIG       = PRIMARIO;  COLOR_DIG_HOV  = "#043E3E"
@@ -264,7 +477,7 @@ class MenuApp(tk.Tk):
         parent._holder = holder
         parent._holder_id = canvas.create_window(0, 0, anchor="n", window=holder)
 
-        ic = tk.Canvas(holder, width=76, height=76, bg=BG2, highlightthickness=0)
+        ic = tk.Canvas(holder, width=110, height=110, bg=BG2, highlightthickness=0)
         ic.pack()
         parent._ic = ic
         lbl_cat = tk.Label(holder, text="", font=("Segoe UI", 8, "bold"), bg=BG2, fg=ACENTO)
@@ -321,18 +534,8 @@ class MenuApp(tk.Tk):
             btn._lbl_cat.configure(fg=self._programas[i]["color"] if sel else "#4A6A8A")
 
         p = self._panel_detalle
-        p._ic.delete("all")
         p._ic.configure(bg=BG2)
-        p._ic.create_oval(4,4,72,72, fill=BG3, outline=color, width=2)
-        p._ic.create_rectangle(22,14,54,62, fill=color, outline="")
-        p._ic.create_rectangle(24,16,52,60, fill=BG2,   outline="")
-        p._ic.create_line(30,24,46,24, fill=color, width=2)
-        p._ic.create_line(30,30,46,30, fill=color, width=2)
-        p._ic.create_line(30,36,42,36, fill=color, width=2)
-        p._ic.create_line(30,42,44,42, fill=color, width=2)
-        p._ic.create_polygon(44,14,54,24,54,14, fill=color, outline="")
-        p._ic.create_line(44,14,44,24, fill=BG2, width=1)
-        p._ic.create_line(44,24,54,24, fill=BG2, width=1)
+        _dibujar_icono_modulo(p._ic, color, prog["accion"])
 
         p._lbl_cat.configure(text=prog["categoria"].upper(), fg=color)
         p._lbl_titulo.configure(text=prog["titulo"])

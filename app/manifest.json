@@ -1,6 +1,6 @@
 {
   "files": {
-    "menu.py": "c61c32978937302d1a596fc33ead57c6289492c9a6da559da360591e86feaaab",
+    "menu.py": "a7824c60adf003e8cdd2afbfa65eb42e653ecf4e7870e811a8c457dc7a9faf9b",
     "modulos/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "modulos/admin_panel.py": "d34a4f37935b9a1d806b7e91e4b1814749674d515d5718677456dba5cdc6f104",
     "modulos/archivo_digital.py": "7c931a1ea81ed51e43f7684f18ea57269e825d1df25609771e3ffe949a7c03e2",
