@@ -819,7 +819,7 @@ def _mostrar_splash():
 
         def _auto_cerrar():
             import time
-            time.sleep(1)
+            time.sleep(5)
             try:
                 win.destroy()
             except Exception:
