@@ -352,6 +352,25 @@ def listar_perfiles() -> list[dict]:
         return []
 
 
+def cargar_todos_los_permisos() -> dict[str, dict[str, bool]]:
+    """Una sola query para todos los usuarios: retorna {user_id: {modulo: bool}}."""
+    try:
+        r = (_get_client()
+             .table("permisos_usuario")
+             .select("user_id, modulo, activo")
+             .execute())
+        resultado: dict[str, dict[str, bool]] = {}
+        for row in (r.data or []):
+            uid = row["user_id"]
+            if uid not in resultado:
+                resultado[uid] = {m: True for m in _LISTA_MODULOS}
+            if row["modulo"] in resultado[uid]:
+                resultado[uid][row["modulo"]] = bool(row["activo"])
+        return resultado
+    except Exception:
+        return {}
+
+
 def cargar_permisos(user_id: Optional[str] = None) -> dict[str, bool]:
     """
     Retorna {modulo: bool} para el usuario dado (o el activo si None).

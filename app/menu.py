@@ -819,7 +819,7 @@ def _mostrar_splash():
 
         def _auto_cerrar():
             import time
-            time.sleep(8)            # tiempo suficiente para ver todas las animaciones
+            time.sleep(3)            # splash corto — login abre más rápido
             try:
                 win.destroy()
             except Exception:

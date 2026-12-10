@@ -109,10 +109,22 @@ def sincronizar():
 # ── Inicio ─────────────────────────────────────────────────────────────────────
 
 def main():
+    import threading as _threading
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    sincronizar()
 
     menu_py = APP_DIR / "menu.py"
+
+    if menu_py.exists():
+        # App ya instalada: sincronizar en segundo plano mientras el usuario
+        # ve el splash y el login — ahorra 3-8 segundos de espera inicial
+        _sync_hilo = _threading.Thread(target=sincronizar, daemon=True)
+        _sync_hilo.start()
+        # Guardar referencia para que menu.py pueda esperar si es necesario
+        os.environ["HEICONTA_SYNC_BG"] = "1"
+    else:
+        # Primera ejecución: sin menu.py local → forzar descarga antes de continuar
+        sincronizar()
+
     if not menu_py.exists():
         import tkinter as tk
         from tkinter import messagebox

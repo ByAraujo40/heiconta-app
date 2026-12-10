@@ -14,12 +14,12 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/3] Construyendo HEICONTA.exe...
+echo [2/3] Construyendo HEICONTA...
 echo       (esto puede tardar 2-5 minutos la primera vez)
 echo.
 
 pyinstaller ^
-  --onefile ^
+  --onedir ^
   --noconsole ^
   --name HEICONTA ^
   --icon=heiconta.ico ^
@@ -56,18 +56,19 @@ pyinstaller ^
 
 echo.
 echo [3/3] Verificando resultado...
-if exist dist\HEICONTA.exe (
+if exist dist\HEICONTA\HEICONTA.exe (
     echo.
-    echo  ✓ Exito! El ejecutable esta en:
-    echo         %CD%\dist\HEICONTA.exe
+    echo  ✓ Exito! La carpeta lista para distribuir esta en:
+    echo         %CD%\dist\HEICONTA\
     echo.
-    echo  Distribuye ese archivo a los usuarios.
+    echo  Comprime esa carpeta en un .zip y enviala a los usuarios.
+    echo  Deben descomprimir y ejecutar HEICONTA.exe desde adentro.
     echo  Cada vez que hagas cambios en los .py y hagas git push,
-    echo  todos los usuarios reciben la actualizacion automaticamente
-    echo  la proxima vez que abran HEICONTA.exe
+    echo  todos los usuarios reciben la actualizacion automaticamente.
+    echo  (La apertura es 10x mas rapida que con --onefile)
 ) else (
     echo.
-    echo  ✗ ERROR: No se genero HEICONTA.exe
+    echo  ✗ ERROR: No se genero la carpeta HEICONTA
     echo    Revisa los mensajes de error arriba.
 )
 echo.

@@ -4,6 +4,7 @@ Pestañas: Permisos | Actividad | Errores | Ajustes
 """
 from __future__ import annotations
 
+import threading
 import tkinter as tk
 from tkinter import messagebox
 from typing import Optional
@@ -53,10 +54,12 @@ class AdminPanel(tk.Tk):
         self._checks: dict[str, tk.BooleanVar] = {}
         self._guardando = False
         self._tab_actual = tk.StringVar(value="Permisos")
+        self._cargando = True
 
         self._ajustar_geometria(900, 580)
-        self._cargar_datos()
         self._build()
+        # Carga datos en hilo de fondo para no bloquear la apertura
+        threading.Thread(target=self._cargar_datos_bg, daemon=True).start()
 
     def _ajustar_geometria(self, ancho: int, alto: int):
         self.update_idletasks()
@@ -66,14 +69,30 @@ class AdminPanel(tk.Tk):
         self.geometry(f"{ancho}x{alto}+{x}+{y}")
         self.minsize(720, 480)
 
-    def _cargar_datos(self):
+    def _cargar_datos_bg(self):
+        """Carga perfiles + todos los permisos en 2 queries (hilo de fondo)."""
         try:
             from modulos import db
-            self._usuarios = db.listar_perfiles()
-            for u in self._usuarios:
-                self._permisos[u["user_id"]] = db.cargar_permisos(u["user_id"])
+            usuarios = db.listar_perfiles()
+            todos_permisos = db.cargar_todos_los_permisos()
+            self._usuarios = usuarios
+            # Rellena con defaults los usuarios sin permisos guardados
+            for u in usuarios:
+                uid = u["user_id"]
+                if uid not in todos_permisos:
+                    todos_permisos[uid] = {m: True for m, _ in _MODULOS}
+            self._permisos = todos_permisos
+            self._cargando = False
+            self.after(0, self._datos_listos)
         except Exception as exc:
-            messagebox.showerror("Error", f"No se pudieron cargar los usuarios:\n{exc}", parent=self)
+            self._cargando = False
+            self.after(0, lambda: messagebox.showerror(
+                "Error", f"No se pudieron cargar los usuarios:\n{exc}", parent=self))
+
+    def _datos_listos(self):
+        """Llamado desde hilo principal cuando los datos ya cargaron."""
+        if self._tab_actual.get() == "Permisos":
+            self._cambiar_tab("Permisos")
 
     # ── Construcción principal ────────────────────────────────────────────────
 
@@ -171,8 +190,12 @@ class AdminPanel(tk.Tk):
         )
         self._listbox.pack(fill="both", expand=True)
         sb.config(command=self._listbox.yview)
-        for u in self._usuarios:
-            self._listbox.insert(tk.END, f"  {u.get('nombre') or u['email']}")
+
+        if self._cargando:
+            self._listbox.insert(tk.END, "  Cargando...")
+        else:
+            for u in self._usuarios:
+                self._listbox.insert(tk.END, f"  {u.get('nombre') or u['email']}")
         self._listbox.bind("<<ListboxSelect>>", self._on_usuario_select)
 
         # Panel derecho: checkboxes
@@ -497,6 +520,7 @@ class AdminPanel(tk.Tk):
     # ══════════════════════════════════════════════════════════════════════════
 
     def _build_ajustes(self):
+        import threading as _t
         from modulos import db
         frame = tk.Frame(self._content, bg=BG)
         frame.pack(fill="both", expand=True, padx=32, pady=20)
@@ -542,23 +566,29 @@ class AdminPanel(tk.Tk):
         tk.Label(frame, text="Actualiza la versión en Supabase. Los usuarios verán este número en el menú.",
                  font=("Segoe UI", 9), bg=BG, fg=TEXT_DIM, wraplength=500, justify="left").pack(anchor="w", pady=(4, 10))
 
-        config = db.obtener_config_app()
-
         ver_frame = tk.Frame(frame, bg=BG)
         ver_frame.pack(anchor="w", fill="x")
         tk.Label(ver_frame, text="Versión:", font=("Segoe UI", 9), bg=BG, fg=GRAFITO).pack(side="left")
         entry_ver = tk.Entry(ver_frame, font=("Segoe UI", 10), bg="#FAFEFE",
                              relief="flat", highlightthickness=1,
                              highlightbackground=BORDER, highlightcolor=PRIMARIO, width=12)
-        entry_ver.insert(0, config.get("version_actual", "1.0.0"))
+        entry_ver.insert(0, "…")
         entry_ver.pack(side="left", ipady=6, padx=8)
 
         tk.Label(ver_frame, text="Notas:", font=("Segoe UI", 9), bg=BG, fg=GRAFITO).pack(side="left")
         entry_notas = tk.Entry(ver_frame, font=("Segoe UI", 10), bg="#FAFEFE",
                                relief="flat", highlightthickness=1,
                                highlightbackground=BORDER, highlightcolor=PRIMARIO, width=28)
-        entry_notas.insert(0, config.get("version_notas", ""))
         entry_notas.pack(side="left", ipady=6, padx=8)
+
+        def _poblar_version():
+            config = db.obtener_config_app()
+            entry_ver.delete(0, tk.END)
+            entry_ver.insert(0, config.get("version_actual", "1.0.0"))
+            entry_notas.delete(0, tk.END)
+            entry_notas.insert(0, config.get("version_notas", ""))
+
+        _t.Thread(target=_poblar_version, daemon=True).start()
 
         lbl_ver_ok = tk.Label(frame, text="", font=("Segoe UI", 9), bg=BG)
         lbl_ver_ok.pack(anchor="w", pady=(6, 0))
