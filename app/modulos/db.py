@@ -719,3 +719,132 @@ def enviar_reset_password(email: str) -> dict:
         return {"ok": True}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# WHITELIST DE MÁQUINAS
+# ══════════════════════════════════════════════════════════════════════════════
+
+def verificar_maquina_permitida() -> bool:
+    """True si el equipo actual está autorizado (o si la lista está vacía = todos pasan)."""
+    try:
+        r = _get_client().table("maquinas_permitidas").select("hostname").eq("activa", True).execute()
+        if not r.data:
+            return True  # lista vacía → acceso libre
+        hostname = socket.gethostname().upper()
+        return any(m["hostname"].upper() == hostname for m in r.data)
+    except Exception:
+        return True  # error de red → no bloquear
+
+
+def listar_maquinas_permitidas() -> list[dict]:
+    try:
+        r = (_get_client().table("maquinas_permitidas")
+             .select("id, hostname, descripcion, activa, created_at")
+             .order("hostname").execute())
+        return r.data or []
+    except Exception:
+        return []
+
+
+def agregar_maquina(hostname: str, descripcion: str = "") -> dict:
+    try:
+        r = _get_client().table("maquinas_permitidas").insert({
+            "hostname": hostname.strip().upper(),
+            "descripcion": descripcion.strip(),
+        }).execute()
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def eliminar_maquina(id_maquina: str):
+    try:
+        _get_client().table("maquinas_permitidas").delete().eq("id", id_maquina).execute()
+    except Exception:
+        pass
+
+
+def toggle_maquina(id_maquina: str, activa: bool):
+    try:
+        _get_client().table("maquinas_permitidas").update({"activa": activa}).eq("id", id_maquina).execute()
+    except Exception:
+        pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÓDULOS RECIENTES + NUEVA VERSIÓN
+# ══════════════════════════════════════════════════════════════════════════════
+
+def obtener_modulos_recientes(limit: int = 3) -> list[str]:
+    """Lista los últimos módulos usados por el usuario activo (sin repetir)."""
+    u = _usuario_activo
+    if not u:
+        return []
+    try:
+        r = (_get_client().table("actividad_log")
+             .select("modulo")
+             .eq("user_id", u["id"])
+             .order("created_at", desc=True)
+             .limit(30)
+             .execute())
+        seen: list[str] = []
+        for row in (r.data or []):
+            m = row["modulo"]
+            if m not in seen:
+                seen.append(m)
+            if len(seen) >= limit:
+                break
+        return seen
+    except Exception:
+        return []
+
+
+def verificar_nueva_version() -> Optional[str]:
+    """Consulta GitHub y retorna la versión remota si es diferente a la local, o None."""
+    try:
+        import urllib.request
+        url = ("https://raw.githubusercontent.com/ByAraujo40/heiconta-app/"
+               "main/app/manifest.json")
+        req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read())
+        config = obtener_config_app()
+        version_local = config.get("version_actual", APP_VERSION)
+        version_remota = data.get("version", "")
+        if version_remota and version_remota != version_local:
+            return version_remota
+        return None
+    except Exception:
+        return None
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TOKENS DE SESIÓN (para aislamiento en subproceso)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def get_session_tokens() -> dict:
+    """Serializa los tokens JWT actuales para pasar a un subproceso hijo."""
+    try:
+        session = _get_client().auth.get_session()
+        return {
+            "access": session.access_token if session else "",
+            "refresh": session.refresh_token if session else "",
+            "usuario": _usuario_activo or {},
+        }
+    except Exception:
+        return {"access": "", "refresh": "", "usuario": _usuario_activo or {}}
+
+
+def restaurar_sesion(tokens: dict):
+    """Restaura la sesión en un subproceso hijo a partir de los tokens del padre."""
+    global _usuario_activo
+    _usuario_activo = tokens.get("usuario") or {}
+    try:
+        client = _get_client()
+        acc = tokens.get("access", "")
+        ref = tokens.get("refresh", "")
+        if acc:
+            client.auth.set_session(acc, ref)
+    except Exception:
+        pass

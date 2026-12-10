@@ -192,6 +192,16 @@ class LoginWindow(tk.Tk):
         resultado = db.login(email, passwd)
         if resultado["ok"]:
             db.resetear_intentos(email)
+            # Verificar whitelist de máquinas
+            if not db.verificar_maquina_permitida():
+                import socket
+                hostname = socket.gethostname()
+                self.after(0, lambda: self._login_resultado({
+                    "ok": False,
+                    "error": f"Este equipo ({hostname}) no está autorizado para usar HEICONTA.\n"
+                             "Contacta al administrador para agregar este equipo."
+                }))
+                return
             # Verificar sesión activa en otra máquina
             otra = db.verificar_sesion_activa()
             if otra:

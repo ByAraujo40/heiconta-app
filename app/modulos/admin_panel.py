@@ -36,7 +36,7 @@ _MODULOS = [
     ("validacion_general",       "Validación General SGI"),
 ]
 
-_TABS = ["Permisos", "Actividad", "Errores", "Ajustes"]
+_TABS = ["Permisos", "Actividad", "Errores", "Máquinas", "Ajustes"]
 
 
 class AdminPanel(tk.Tk):
@@ -137,6 +137,8 @@ class AdminPanel(tk.Tk):
             self._build_actividad()
         elif tab == "Errores":
             self._build_errores()
+        elif tab == "Máquinas":
+            self._build_maquinas()
         elif tab == "Ajustes":
             self._build_ajustes()
 
@@ -348,6 +350,147 @@ class AdminPanel(tk.Tk):
         if not filas:
             tk.Label(frame, text="Sin registros aún.", font=("Segoe UI", 10),
                      bg=BG, fg=TEXT_DIM).pack(pady=20)
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # PESTAÑA: MÁQUINAS
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def _build_maquinas(self):
+        try:
+            from modulos import db
+        except ImportError:
+            import db
+
+        frame = tk.Frame(self._content, bg=BG, padx=24, pady=16)
+        frame.pack(fill="both", expand=True)
+
+        tk.Label(frame, text="Whitelist de equipos autorizados",
+                 font=("Segoe UI", 11, "bold"), bg=BG, fg=GRAFITO).pack(anchor="w")
+        tk.Label(frame,
+                 text="Si la lista está vacía, todos los equipos pueden entrar.\n"
+                      "Al agregar al menos uno, solo esos equipos podrán iniciar sesión.",
+                 font=("Segoe UI", 9), bg=BG, fg=TEXT_DIM, justify="left").pack(anchor="w", pady=(2, 12))
+
+        # ── Formulario agregar ───────────────────────────────────────────────
+        form = tk.Frame(frame, bg=BG2, padx=16, pady=12)
+        form.pack(fill="x")
+
+        tk.Label(form, text="Nombre del equipo (hostname):", font=("Segoe UI", 9),
+                 bg=BG2, fg=GRAFITO).grid(row=0, column=0, sticky="w")
+        import socket as _socket
+        hostname_actual = _socket.gethostname()
+        tk.Label(form, text=f"(Este equipo: {hostname_actual})",
+                 font=("Segoe UI", 8), bg=BG2, fg=TEXT_DIM).grid(row=0, column=1, sticky="w", padx=8)
+
+        entry_host = tk.Entry(form, font=("Segoe UI", 10), width=28,
+                              relief="flat", highlightthickness=1,
+                              highlightbackground=BORDER, highlightcolor=PRIMARIO)
+        entry_host.grid(row=1, column=0, pady=(4, 0), sticky="w")
+
+        tk.Label(form, text="Descripción (opcional):", font=("Segoe UI", 9),
+                 bg=BG2, fg=GRAFITO).grid(row=0, column=2, sticky="w", padx=(20, 0))
+        entry_desc = tk.Entry(form, font=("Segoe UI", 10), width=28,
+                              relief="flat", highlightthickness=1,
+                              highlightbackground=BORDER, highlightcolor=PRIMARIO)
+        entry_desc.grid(row=1, column=2, pady=(4, 0), sticky="w", padx=(20, 0))
+
+        def _agregar_este():
+            entry_host.delete(0, tk.END)
+            entry_host.insert(0, hostname_actual)
+
+        btn_este = tk.Label(form, text="Usar este equipo", font=("Segoe UI", 8),
+                            bg=BG2, fg=PRIMARIO, cursor="hand2")
+        btn_este.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        btn_este.bind("<Button-1>", lambda _: _agregar_este())
+
+        def _agregar():
+            h = entry_host.get().strip()
+            if not h:
+                return
+            resultado = db.agregar_maquina(h, entry_desc.get())
+            if resultado["ok"]:
+                entry_host.delete(0, tk.END)
+                entry_desc.delete(0, tk.END)
+                self._lbl_estado.configure(text=f"✓ Equipo '{h.upper()}' agregado.", fg=SUCCESS_FG)
+                self._refrescar_lista_maquinas(lista_frame, db)
+            else:
+                self._lbl_estado.configure(text=f"✗ {resultado.get('error','Error')}", fg=ERROR_FG)
+
+        btn_add = tk.Label(form, text="  + Agregar  ", font=("Segoe UI", 10, "bold"),
+                           bg=PRIMARIO, fg=BLANCO, padx=12, pady=6, cursor="hand2")
+        btn_add.grid(row=1, column=3, padx=(16, 0))
+        btn_add.bind("<Button-1>", lambda _: _agregar())
+
+        # ── Lista de máquinas ────────────────────────────────────────────────
+        tk.Frame(frame, bg=BORDER, height=1).pack(fill="x", pady=12)
+
+        lista_frame = tk.Frame(frame, bg=BG)
+        lista_frame.pack(fill="both", expand=True)
+        self._refrescar_lista_maquinas(lista_frame, db)
+
+        # Barra inferior
+        tk.Label(self._bottom,
+                 text="Los cambios se aplican en el próximo inicio de sesión de cada usuario.",
+                 font=("Segoe UI", 8), bg=BG, fg=TEXT_DIM).pack(side="right", padx=8)
+
+    def _refrescar_lista_maquinas(self, lista_frame, db):
+        for w in lista_frame.winfo_children():
+            w.destroy()
+
+        maquinas = db.listar_maquinas_permitidas()
+
+        if not maquinas:
+            tk.Label(lista_frame, text="Sin equipos registrados — todos pueden entrar.",
+                     font=("Segoe UI", 10), bg=BG, fg=TEXT_DIM).pack(pady=8)
+            return
+
+        # Encabezado
+        hdr = tk.Frame(lista_frame, bg=BG2, padx=8, pady=6)
+        hdr.pack(fill="x")
+        for txt, w in [("Hostname", 20), ("Descripción", 30), ("Estado", 10), ("", 14)]:
+            tk.Label(hdr, text=txt, font=("Segoe UI", 8, "bold"),
+                     bg=BG2, fg=TEXT_DIM, width=w, anchor="w").pack(side="left")
+
+        for m in maquinas:
+            row = tk.Frame(lista_frame, bg=BLANCO, padx=8, pady=5)
+            row.pack(fill="x")
+            tk.Frame(lista_frame, bg=BORDER, height=1).pack(fill="x")
+
+            tk.Label(row, text=m["hostname"], font=("Segoe UI", 9, "bold"),
+                     bg=BLANCO, fg=GRAFITO, width=20, anchor="w").pack(side="left")
+            tk.Label(row, text=m.get("descripcion") or "—", font=("Segoe UI", 9),
+                     bg=BLANCO, fg=TEXT_DIM, width=30, anchor="w").pack(side="left")
+
+            activa = m.get("activa", True)
+            estado_lbl = tk.Label(row,
+                                  text="● Activa" if activa else "○ Inactiva",
+                                  font=("Segoe UI", 9),
+                                  bg=BLANCO,
+                                  fg=SUCCESS_FG if activa else TEXT_DIM,
+                                  width=10, anchor="w")
+            estado_lbl.pack(side="left")
+
+            def _toggle(mid=m["id"], act=activa, lf=lista_frame, d=db):
+                db.toggle_maquina(mid, not act)
+                self._lbl_estado.configure(text="✓ Estado actualizado.", fg=SUCCESS_FG)
+                self._refrescar_lista_maquinas(lf, d)
+
+            def _eliminar(mid=m["id"], h=m["hostname"], lf=lista_frame, d=db):
+                from tkinter import messagebox
+                if messagebox.askyesno("Confirmar", f"¿Eliminar el equipo '{h}'?", parent=self):
+                    db.eliminar_maquina(mid)
+                    self._lbl_estado.configure(text=f"✓ Equipo '{h}' eliminado.", fg=SUCCESS_FG)
+                    self._refrescar_lista_maquinas(lf, d)
+
+            btn_toggle = tk.Label(row, text="Activar" if not activa else "Pausar",
+                                  font=("Segoe UI", 8), bg=BLANCO, fg=PRIMARIO, cursor="hand2")
+            btn_toggle.pack(side="left", padx=4)
+            btn_toggle.bind("<Button-1>", lambda _, t=_toggle: t())
+
+            btn_del = tk.Label(row, text="Eliminar", font=("Segoe UI", 8),
+                               bg=BLANCO, fg=ERROR_FG, cursor="hand2")
+            btn_del.pack(side="left", padx=4)
+            btn_del.bind("<Button-1>", lambda _, e=_eliminar: e())
 
     # ══════════════════════════════════════════════════════════════════════════
     # PESTAÑA: AJUSTES

@@ -4,9 +4,13 @@ Un único ejecutable: muestra el menú, abre el módulo elegido,
 y al cerrarlo regresa al menú (bucle sin recursión).
 """
 
+import json
 import math
 import os
+import subprocess
 import sys
+import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -339,6 +343,32 @@ _PROGRAMAS = [
 ]
 
 
+_ultima_interaccion = time.time()
+
+
+def _global_excepthook(exc_type, exc_value, exc_tb):
+    import traceback as _tb
+    tb_str = "".join(_tb.format_exception(exc_type, exc_value, exc_tb))
+    try:
+        from modulos import db as _db
+        _db.registrar_error("GLOBAL", exc_type.__name__, str(exc_value), tb_str)
+    except Exception:
+        pass
+    try:
+        from tkinter import messagebox
+        messagebox.showerror(
+            "Error inesperado — HEICONTA",
+            f"Ocurrió un error no controlado.\n\n"
+            f"{exc_type.__name__}: {exc_value}\n\n"
+            "El error fue registrado. Puedes continuar usando HEICONTA.",
+        )
+    except Exception:
+        pass
+
+
+sys.excepthook = _global_excepthook
+
+
 # ══════════════════════════════════════════════════════════════════
 class MenuApp(tk.Tk):
     """Muestra el menú. Al seleccionar un módulo guarda la acción y se destruye."""
@@ -358,6 +388,40 @@ class MenuApp(tk.Tk):
         self._build_main()
         self._build_footer()
         self.after(50, lambda: self._seleccionar(0))
+
+        # Atajos de teclado Ctrl+1…9
+        for i in range(min(9, len(self._programas))):
+            self.bind(f"<Control-Key-{i+1}>",
+                      lambda _, idx=i: (self._seleccionar(idx), self._abrir(self._programas[idx]["accion"])))
+        self.bind("<Control-Return>", lambda _: self._abrir(self._programas[self._sel]["accion"]))
+        self.bind("<Escape>", lambda _: None)
+
+        # Rastrear inactividad
+        self.bind_all("<Motion>", self._reset_inactividad)
+        self.bind_all("<Key>",    self._reset_inactividad)
+        self.bind_all("<Button>", self._reset_inactividad)
+        self._check_inactividad()
+
+    def _chequear_actualizacion(self):
+        try:
+            from modulos import db as _db
+            version = _db.verificar_nueva_version()
+            if version:
+                self.after(0, lambda: self._badge_update.configure(
+                    text=f"● Nueva versión {version} disponible — abre HEICONTA de nuevo para actualizar"))
+        except Exception:
+            pass
+
+    def _reset_inactividad(self, _=None):
+        global _ultima_interaccion
+        _ultima_interaccion = time.time()
+
+    def _check_inactividad(self):
+        if time.time() - _ultima_interaccion > 1800:  # 30 minutos
+            self._accion = "__logout__"
+            self.destroy()
+            return
+        self.after(60_000, self._check_inactividad)
 
     def _ajustar_geometria(self, ancho_pref, alto_pref, min_w, min_h):
         self.update_idletasks()
@@ -407,6 +471,13 @@ class MenuApp(tk.Tk):
 
         tk.Label(top, text="Selecciona el proceso que quieres ejecutar",
                  font=("Segoe UI", 10), bg=BG, fg=TEXT_DIM).pack(side="right", padx=24)
+
+        # Badge de actualización (se muestra si hay nueva versión en GitHub)
+        self._badge_update = tk.Label(top, text="", font=("Segoe UI", 8, "bold"),
+                                      bg=BG, fg="#C0392B", cursor="hand2")
+        self._badge_update.pack(side="right", padx=4)
+        threading.Thread(target=self._chequear_actualizacion, daemon=True).start()
+
         tk.Frame(self, bg=ACENTO, height=3).pack(fill="x")
 
     def _build_main(self):
@@ -417,12 +488,35 @@ class MenuApp(tk.Tk):
         sidebar.pack_propagate(False)
         sidebar.pack(side="left", fill="y")
 
+        # Buscador
+        busq_frame = tk.Frame(sidebar, bg=SIDEBAR_BG, padx=12, pady=8)
+        busq_frame.pack(fill="x")
+        self._buscar_var = tk.StringVar()
+        self._buscar_var.trace("w", lambda *_: self._filtrar_sidebar())
+        busq_entry = tk.Entry(busq_frame, textvariable=self._buscar_var,
+                              font=("Segoe UI", 9), bg="#0A5050", fg=BG2,
+                              relief="flat", insertbackground=BG2,
+                              highlightthickness=1, highlightbackground="#1A6B6B",
+                              highlightcolor=ACENTO)
+        busq_entry.pack(fill="x", ipady=5)
+        busq_entry.insert(0, "🔍 Buscar...")
+        busq_entry.bind("<FocusIn>",  lambda _: busq_entry.delete(0, tk.END) if busq_entry.get().startswith("🔍") else None)
+        busq_entry.bind("<FocusOut>", lambda _: busq_entry.insert(0, "🔍 Buscar...") if not busq_entry.get() else None)
+        self._buscar_entry = busq_entry
+
+        # Sección recientes
+        self._frame_recientes = tk.Frame(sidebar, bg=SIDEBAR_BG)
+        self._frame_recientes.pack(fill="x")
+
         tk.Label(sidebar, text="MÓDULOS", font=("Segoe UI", 7, "bold"),
-                 bg=SIDEBAR_BG, fg=TEXT_DIM_LIGHT).pack(anchor="w", padx=20, pady=(16, 6))
+                 bg=SIDEBAR_BG, fg=TEXT_DIM_LIGHT).pack(anchor="w", padx=20, pady=(10, 6))
         tk.Frame(sidebar, bg="#1A3A60", height=1).pack(fill="x")
 
+        self._sidebar_frame = tk.Frame(sidebar, bg=SIDEBAR_BG)
+        self._sidebar_frame.pack(fill="x")
+
         for i, prog in enumerate(self._programas):
-            btn = self._crear_item_sidebar(sidebar, i, prog)
+            btn = self._crear_item_sidebar(self._sidebar_frame, i, prog)
             self._sidebar_btns.append(btn)
             btn.pack(fill="x")
 
@@ -430,6 +524,45 @@ class MenuApp(tk.Tk):
         detalle.pack(side="left", fill="both", expand=True)
         self._panel_detalle = detalle
         self._construir_detalle(detalle)
+
+    def _poblar_recientes(self, recientes: list[str]):
+        for w in self._frame_recientes.winfo_children():
+            w.destroy()
+        if not recientes:
+            return
+        tk.Label(self._frame_recientes, text="RECIENTES", font=("Segoe UI", 7, "bold"),
+                 bg=SIDEBAR_BG, fg=TEXT_DIM_LIGHT).pack(anchor="w", padx=20, pady=(12, 4))
+        for accion in recientes:
+            prog = next((p for p in self._programas if p["accion"] == accion), None)
+            if not prog:
+                continue
+            f = tk.Frame(self._frame_recientes, bg=SIDEBAR_BG, cursor="hand2")
+            barra = tk.Frame(f, width=3, bg=prog["color"])
+            barra.pack(side="left", fill="y")
+            lbl = tk.Label(f, text=f"  {prog['titulo']}", font=("Segoe UI", 8),
+                           bg=SIDEBAR_BG, fg=TEXT_DIM_LIGHT, anchor="w", padx=8, pady=5)
+            lbl.pack(fill="x")
+            idx = self._programas.index(prog)
+            for w in (f, barra, lbl):
+                w.bind("<Button-1>", lambda _, i=idx, a=accion: (self._seleccionar(i), self._abrir(a)))
+                w.bind("<Enter>",    lambda _, ws=(f, barra, lbl): [x.configure(bg=SIDEBAR_HOV) for x in ws])
+                w.bind("<Leave>",    lambda _, ws=(f, barra, lbl), c=prog["color"]: [x.configure(bg=SIDEBAR_BG) for x in (ws[0], ws[2])])
+            f.pack(fill="x")
+        tk.Frame(self._frame_recientes, bg="#1A3A60", height=1).pack(fill="x")
+
+    def _filtrar_sidebar(self):
+        query = self._buscar_var.get().strip().lower()
+        if query.startswith("🔍"):
+            query = ""
+        for i, btn in enumerate(self._sidebar_btns):
+            prog = self._programas[i]
+            visible = (not query or
+                       query in prog["titulo"].lower() or
+                       query in prog["categoria"].lower())
+            if visible:
+                btn.pack(fill="x")
+            else:
+                btn.pack_forget()
 
     def _crear_item_sidebar(self, parent, idx, prog):
         outer = tk.Frame(parent, bg=SIDEBAR_BG, cursor="hand2")
@@ -554,6 +687,14 @@ class MenuApp(tk.Tk):
         footer.pack(fill="x")
         tk.Label(footer, text="HEICONTA  ·  Suite de Automatización 2026",
                  font=("Segoe UI", 8), bg=BG, fg=TEXT_DIM).pack(side="left", padx=22, pady=8)
+
+        # Botón Mi Perfil
+        perfil_btn = tk.Label(footer, text="👤 Mi perfil",
+                              font=("Segoe UI", 8), bg=BG, fg=PRIMARIO, cursor="hand2")
+        perfil_btn.pack(side="left", padx=10, pady=8)
+        perfil_btn.bind("<Button-1>", lambda _: self._mostrar_perfil())
+        perfil_btn.bind("<Enter>",    lambda _: perfil_btn.configure(fg=ACENTO))
+        perfil_btn.bind("<Leave>",    lambda _: perfil_btn.configure(fg=PRIMARIO))
         try:
             from modulos import db as _db
             u = _db.get_usuario()
@@ -570,6 +711,51 @@ class MenuApp(tk.Tk):
                      font=("Segoe UI", 8), bg=BG, fg=color).pack(side="right", padx=8, pady=8)
         except Exception:
             pass
+
+    def _mostrar_perfil(self):
+        try:
+            from modulos import db as _db
+        except ImportError:
+            import db as _db
+        u = _db.get_usuario()
+        recientes = _db.obtener_modulos_recientes(5)
+        win = tk.Toplevel(self)
+        win.title("Mi perfil")
+        win.configure(bg=BG)
+        win.resizable(False, False)
+        win.geometry("360x320")
+        win.grab_set()
+        tk.Frame(win, bg=SIDEBAR_BG, height=5).pack(fill="x")
+        tk.Label(win, text="👤  Mi perfil", font=("Segoe UI", 12, "bold"),
+                 bg=BG, fg=GRAFITO).pack(pady=(16, 4))
+        tk.Frame(win, bg=ACENTO, height=2).pack(fill="x", padx=24)
+        info = tk.Frame(win, bg=BG, padx=28, pady=12)
+        info.pack(fill="x")
+        for lbl, val in [
+            ("Correo:",   (u or {}).get("email", "—")),
+            ("Nombre:",   (u or {}).get("nombre", "—")),
+            ("Equipo:",   __import__("socket").gethostname()),
+        ]:
+            row = tk.Frame(info, bg=BG)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text=lbl, font=("Segoe UI", 9, "bold"),
+                     bg=BG, fg=TEXT_DIM, width=10, anchor="w").pack(side="left")
+            tk.Label(row, text=val, font=("Segoe UI", 9),
+                     bg=BG, fg=GRAFITO, anchor="w").pack(side="left")
+        tk.Frame(win, bg=BORDER, height=1).pack(fill="x", padx=24)
+        tk.Label(win, text="Últimos módulos usados:", font=("Segoe UI", 9, "bold"),
+                 bg=BG, fg=TEXT_DIM).pack(anchor="w", padx=28, pady=(10, 4))
+        for accion in recientes:
+            prog = next((p for p in self._programas if p["accion"] == accion), None)
+            if prog:
+                tk.Label(win, text=f"  ▸ {prog['titulo']}",
+                         font=("Segoe UI", 9), bg=BG, fg=GRAFITO).pack(anchor="w", padx=28)
+        if not recientes:
+            tk.Label(win, text="  (sin actividad registrada)", font=("Segoe UI", 9),
+                     bg=BG, fg=TEXT_DIM).pack(anchor="w", padx=28)
+        tk.Label(win, text="Cerrar", font=("Segoe UI", 9, "bold"),
+                 bg=PRIMARIO, fg=BLANCO, padx=20, pady=6, cursor="hand2").pack(pady=14)
+        win.winfo_children()[-1].bind("<Button-1>", lambda _: win.destroy())
 
     def _abrir(self, accion):
         self._accion = accion
@@ -685,16 +871,58 @@ def suite():
         app = MenuApp(programas=_programas_visibles)
         style = ttk.Style(app)
         style.theme_use("clam")
+
+        # Poblar recientes en background
+        def _cargar_recientes(a=app):
+            try:
+                rec = _db.obtener_modulos_recientes(3)
+                a.after(0, lambda: a._poblar_recientes(rec))
+            except Exception:
+                pass
+        threading.Thread(target=_cargar_recientes, daemon=True).start()
+
         app.mainloop()
 
         accion = app._accion
         if not accion:
             break  # usuario cerró el menú → salir
 
+        if accion == "__logout__":
+            # Sesión caducó por inactividad → volver al login
+            _db.cerrar_sesion_db()
+            from modulos.login_window import mostrar_login
+            _login_result = mostrar_login()
+            if _login_result is None:
+                break
+            _db.registrar_sesion()
+            _permisos = _db.cargar_permisos()
+            _programas_visibles = [p for p in _PROGRAMAS if _permisos.get(p["accion"], True)]
+            if _db.es_admin():
+                _programas_visibles.append(dict(
+                    titulo="PANEL DE ADMINISTRACIÓN", categoria="Administración",
+                    desc="Gestiona usuarios y permisos.", color="#2C3E50",
+                    color_hov="#1A252F", accion="admin",
+                ))
+            continue
+
         try:
-            _db.registrar_actividad(accion)   # log de actividad
-            _db.actualizar_sesion()           # mantener sesión viva
-            _ejecutar(accion)
+            _db.registrar_actividad(accion)
+            _db.actualizar_sesion()
+
+            # En .exe → subproceso aislado; en desarrollo → mismo proceso
+            if getattr(sys, "frozen", False):
+                tokens = _db.get_session_tokens()
+                resultado = subprocess.run(
+                    [sys.executable, "--worker", accion, json.dumps(tokens)],
+                    timeout=7200,
+                )
+                if resultado.returncode != 0:
+                    raise RuntimeError(f"El módulo terminó con error (código {resultado.returncode})")
+            else:
+                _ejecutar(accion)
+
+        except subprocess.TimeoutExpired:
+            _db.registrar_error(accion, "Timeout", "El módulo tardó más de 2 horas")
         except Exception as _exc:
             import traceback as _tb
             _tb_str = _tb.format_exc()
@@ -712,7 +940,7 @@ def suite():
                 "Error al abrir módulo",
                 f"El módulo '{accion}' cerró con un error inesperado.\n\n"
                 f"{type(_exc).__name__}: {_exc}\n\n"
-                f"El error fue registrado. El menú principal se reabrirá.",
+                "El error fue registrado. El menú principal se reabrirá.",
                 parent=_err_root,
             )
             _err_root.destroy()
