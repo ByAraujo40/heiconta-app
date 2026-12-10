@@ -34,9 +34,15 @@ pyinstaller ^
   --collect-all openpyxl ^
   --collect-all PIL ^
   --collect-all webview ^
+  --collect-all tkinter ^
   --hidden-import tkinter ^
   --hidden-import tkinter.ttk ^
   --hidden-import tkinter.messagebox ^
+  --hidden-import tkinter.filedialog ^
+  --hidden-import tkinter.simpledialog ^
+  --hidden-import tkinter.colorchooser ^
+  --hidden-import tkinter.font ^
+  --hidden-import tkinter.scrolledtext ^
   --hidden-import clr ^
   launcher.py
 
