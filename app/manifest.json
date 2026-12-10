@@ -1,7 +1,7 @@
 {
   "files": {
     "launcher.py": "9230039ae0118c6ab221a0c4eafc0cce56c3ce86d0fd9197db38f76a71c9447e",
-    "menu.py": "fc473e39185c7c11c21f064f5816bbb12647004ff8fa109f83033d272cd3f469",
+    "menu.py": "c2a3556fbbb91a594d1098f9af4d552ab97370546b63538a386c37fcee53bc43",
     "modulos/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "modulos/admin_panel.py": "a8ec24e7dca8ada3132285f8465ef05e57ab3aa4e77e1551392e65bbd512eb4f",
     "modulos/archivo_digital.py": "7c931a1ea81ed51e43f7684f18ea57269e825d1df25609771e3ffe949a7c03e2",

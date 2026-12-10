@@ -819,7 +819,7 @@ def _mostrar_splash():
 
         def _auto_cerrar():
             import time
-            time.sleep(3)            # splash corto — login abre más rápido
+            time.sleep(1)
             try:
                 win.destroy()
             except Exception:
