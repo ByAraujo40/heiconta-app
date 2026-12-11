@@ -35,6 +35,7 @@ _MODULOS = [
     ("consulta_dian",            "Consulta Estado DIAN"),
     ("conciliacion_dian",        "Conciliación DIAN"),
     ("validacion_general",       "Validación General SGI"),
+    ("helisa_vs_nube",           "HELISA vs NUBE"),
 ]
 
 _TABS = ["Permisos", "Actividad", "Errores", "Máquinas", "Ajustes"]

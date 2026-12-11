@@ -277,6 +277,21 @@ def _dibujar_icono_modulo(ic, color, accion):
         ic.create_rectangle(34, 86, 76, 98, fill=color, outline="")
         ic.create_text(55, 92, text="SGI", font=("Segoe UI", 7, "bold"), fill=BG2)
 
+    elif accion == "helisa_vs_nube":
+        # Nube con flecha vs documento Helisa
+        # Nube
+        ic.create_oval(22, 38, 50, 62, fill=color, outline="")
+        ic.create_oval(32, 30, 58, 56, fill=color, outline="")
+        ic.create_oval(46, 36, 68, 58, fill=color, outline="")
+        ic.create_rectangle(22, 48, 68, 60, fill=color, outline="")
+        # Flecha VS centro
+        ic.create_text(55, 72, text="vs", font=("Segoe UI", 10, "bold"), fill=color)
+        # Documento Helisa abajo-derecha
+        ic.create_rectangle(58, 54, 90, 90, fill=BG2, outline=color, width=2)
+        ic.create_polygon(78, 54, 90, 66, 90, 54, fill=color, outline="")
+        for ly in [70, 77, 84]:
+            ic.create_line(63, ly, 85, ly, fill=color, width=2)
+
     elif accion == "admin":
         # Engranaje
         cx2, cy2, r1, r2, teeth = 55, 48, 18, 10, 8
@@ -311,6 +326,7 @@ COLOR_CONS      = "#7B3FA0"; COLOR_CONS_HOV = "#5C2E78"
 COLOR_DIAN      = "#B03A2E"; COLOR_DIAN_HOV = "#8B2D23"
 COLOR_COND      = "#0E6655"; COLOR_COND_HOV = "#0A4F41"
 COLOR_SGI       = "#7E5109"; COLOR_SGI_HOV  = "#6E4509"
+COLOR_HVN       = "#1A5276"; COLOR_HVN_HOV  = "#154360"
 
 _PROGRAMAS = [
     dict(titulo="AUDITORÍA DE ARCHIVOS",    categoria="Revisión documental",
@@ -340,6 +356,9 @@ _PROGRAMAS = [
     dict(titulo="VALIDACIÓN GENERAL SGI",   categoria="Control SGI",
          desc="Valida documentos y datos del Sistema de Gestión de Información (SGI). Verifica integridad de registros, cruza información entre fuentes y reporta inconsistencias para corrección.",
          color=COLOR_SGI,  color_hov=COLOR_SGI_HOV,  accion="validacion_general"),
+    dict(titulo="HELISA VS NUBE",           categoria="Revisión documental",
+         desc="Compara los documentos causados en Helisa contra las carpetas físicas en la nube (Nextcloud). Detecta qué documentos están en Helisa pero faltan en la nube y genera un reporte Excel con los faltantes.",
+         color=COLOR_HVN,  color_hov=COLOR_HVN_HOV,  accion="helisa_vs_nube"),
 ]
 
 
@@ -790,6 +809,9 @@ def _ejecutar(accion):
     elif accion == "validacion_general":
         from modulos import validacion_general
         validacion_general.main()
+    elif accion == "helisa_vs_nube":
+        from modulos import helisa_vs_nube
+        helisa_vs_nube.main()
     elif accion == "admin":
         from modulos import admin_panel
         admin_panel.main()

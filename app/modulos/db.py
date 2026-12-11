@@ -305,6 +305,7 @@ _LISTA_MODULOS = [
     "auditoria", "archivo_digital", "xml_excel", "conciliacion",
     "consolidado_impuestos", "participacion_consorcial",
     "consulta_dian", "conciliacion_dian", "validacion_general",
+    "helisa_vs_nube",
 ]
 
 
